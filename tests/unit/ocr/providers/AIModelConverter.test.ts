@@ -73,6 +73,38 @@ describe('AIModelConverter', () => {
     });
 
     describe('sendRequest 方法 - 成功场景', () => {
+        it.each([
+            ['https://api.openai.com/v1/chat/completions', 'max_completion_tokens', 'max_tokens'],
+            ['https://api.openai.com.example.com/v1/chat/completions', 'max_tokens', 'max_completion_tokens'],
+        ])('uses the token limit supported by %s for Markdown OCR', async (endpoint, supported, unsupported) => {
+            mockSettings.aiModel.endpoint = endpoint;
+            mockSettings.aiModel.model = 'gpt-6.2-sol';
+            mockSettings.aiModel.maxTokens = 10000;
+            const fetchMock = vi.mocked(global.fetch);
+            fetchMock.mockImplementationOnce(async (_input, init) => {
+                const body = JSON.parse(String(init?.body));
+                if (unsupported in body) {
+                    return new Response(JSON.stringify({
+                        error: {
+                            message: `Unsupported parameter: '${unsupported}' is not supported with this model. Use '${supported}' instead.`,
+                            type: 'invalid_request_error',
+                            param: unsupported,
+                            code: 'unsupported_parameter'
+                        }
+                    }), { status: 400 });
+                }
+                return new Response(JSON.stringify({ choices: [{ message: { content: '# OCR result' } }] }));
+            });
+
+            converter = new AIModelConverter(mockApp, false, mockSettings, 'markdown');
+            await expect(converter.sendRequest(pngImage())).resolves.toBe('# OCR result');
+
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+            expect(body[supported]).toBe(10000);
+            expect(body).not.toHaveProperty(unsupported);
+        });
+
         it('Given 图片数据, When 调用 sendRequest, Then 发送正确的 API 请求', async () => {
             converter = new AIModelConverter(mockApp, false, mockSettings, 'latex');
             const mockImage = pngImage();
@@ -331,7 +363,7 @@ describe('AIModelConverter', () => {
 
             // 验证 payload 结构
             expect(payload.model).toBe('gpt-4o');
-            expect(payload.max_tokens).toBe(1000);
+            expect(payload.max_completion_tokens).toBe(1000);
             expect(payload.messages).toHaveLength(1);
             expect(payload.messages[0].role).toBe('user');
             expect(payload.messages[0].content).toHaveLength(2);

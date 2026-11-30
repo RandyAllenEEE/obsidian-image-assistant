@@ -80,9 +80,14 @@ export class AIModelConverter implements OCRProvider {
             return this.processResult(result);
         }
 
+        const { endpoint, model, maxTokens } = this.settings.aiModel;
+        const tokenLimitKey = URL.parse(endpoint)?.origin === "https://api.openai.com"
+            ? "max_completion_tokens"
+            : "max_tokens";
+
         // OpenAI Compatible Payload (default)
         const payload = {
-            model: this.settings.aiModel.model,
+            model,
             messages: [
                 {
                     role: "user",
@@ -100,7 +105,7 @@ export class AIModelConverter implements OCRProvider {
                     ]
                 }
             ],
-            max_tokens: this.settings.aiModel.maxTokens
+            [tokenLimitKey]: maxTokens
         };
 
         const headers: any = {
@@ -110,7 +115,7 @@ export class AIModelConverter implements OCRProvider {
             headers["Authorization"] = `Bearer ${apiKey}`;
         }
 
-        const response = await fetchWithTimeout(this.settings.aiModel.endpoint, {
+        const response = await fetchWithTimeout(endpoint, {
             method: "POST",
             headers: headers,
             body: JSON.stringify(payload)
