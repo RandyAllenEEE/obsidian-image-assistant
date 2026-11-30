@@ -46,7 +46,7 @@ describe('AIModelConverter', () => {
             }
         };
 
-        vi.clearAllMocks();
+        vi.mocked(global.fetch).mockReset();
     });
 
     describe('构造函数和初始化', () => {
@@ -285,6 +285,68 @@ describe('AIModelConverter', () => {
     });
 
     describe('sendRequest 方法 - 错误处理', () => {
+        it.each([
+            ['https://vision-gateway.example.com/v1/chat/completions', 'max_tokens', 'max_completion_tokens', true],
+            ['https://api.openai.com/v1/chat/completions', 'max_completion_tokens', 'max_tokens', false],
+        ] as const)('switches the rejected token field at %s and remembers the successful field', async (
+            endpoint, initialField, fallbackField, structured
+        ) => {
+            mockSettings.aiModel.endpoint = endpoint;
+            mockSettings.aiModel.model = 'test-vision-fallback';
+            const fetchMock = vi.mocked(global.fetch);
+            const message = `Unsupported parameter: '${initialField}' is not supported with this model.`;
+            fetchMock.mockImplementation(async (_input, init) => {
+                const body = JSON.parse(String(init?.body));
+                if (initialField in body) {
+                    const error = structured
+                        ? { message, param: initialField, code: 'unsupported_parameter' }
+                        : { message };
+                    return Response.json({ error }, { status: 400 });
+                }
+                return Response.json({ choices: [{ message: { content: '# OCR result' } }] });
+            });
+
+            converter = new AIModelConverter(mockApp, false, mockSettings, 'markdown');
+            await expect(converter.sendRequest(pngImage())).resolves.toBe('# OCR result');
+            const nextConverter = new AIModelConverter(mockApp, false, mockSettings, 'markdown');
+            await expect(nextConverter.sendRequest(pngImage())).resolves.toBe('# OCR result');
+
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([endpoint, endpoint, endpoint]);
+            const requests = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+            expect(requests[0]).toHaveProperty(initialField, 1000);
+            expect(requests[0]).not.toHaveProperty(fallbackField);
+            const { [initialField]: limit, ...originalBody } = requests[0];
+            expect(requests[1]).toEqual({ ...originalBody, [fallbackField]: limit });
+            expect(requests[2]).toEqual(requests[1]);
+        });
+
+        it.each([
+            [400, { code: 'invalid_value', param: 'max_completion_tokens', message: 'Value exceeds model limit' }],
+            [400, { code: 'unsupported_parameter', param: 'temperature', message: 'Unsupported parameter: temperature' }],
+            [429, { code: 'unsupported_parameter', param: 'max_completion_tokens', message: 'Rate limited' }],
+        ])('returns an unrelated HTTP %i error without resending the image', async (status, error) => {
+            const fetchMock = vi.mocked(global.fetch);
+            fetchMock.mockResolvedValueOnce(Response.json({ error }, { status }));
+            converter = new AIModelConverter(mockApp, false, mockSettings, 'markdown');
+
+            await expect(converter.sendRequest(pngImage())).rejects.toThrow(error.message);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('attempts the alternative token field only once', async () => {
+            const fetchMock = vi.mocked(global.fetch);
+            fetchMock.mockResolvedValueOnce(Response.json({
+                error: { code: 'unsupported_parameter', param: 'max_completion_tokens' }
+            }, { status: 400 }));
+            fetchMock.mockResolvedValueOnce(Response.json({
+                error: { code: 'unsupported_parameter', param: 'max_tokens', message: 'Second field rejected' }
+            }, { status: 400 }));
+            converter = new AIModelConverter(mockApp, false, mockSettings, 'markdown');
+
+            await expect(converter.sendRequest(pngImage())).rejects.toThrow('Second field rejected');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        });
+
         it('Given API 返回错误状态, When 调用, Then 抛出异常', async () => {
             converter = new AIModelConverter(mockApp, false, mockSettings, 'latex');
             const mockImage = pngImage();

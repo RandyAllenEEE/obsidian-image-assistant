@@ -3,10 +3,13 @@ import { OCRProvider, OCRSettings } from "../OCRSettings";
 import { fetchWithTimeout, readResponseTextWithLimit } from "../../utils/NetworkRequestUtils";
 import { createOcrImagePayload } from "./ImagePayload";
 
+type TokenLimitParameter = "max_tokens" | "max_completion_tokens";
+
 /**
  * AI Model Converter - LLM Provider
  */
 export class AIModelConverter implements OCRProvider {
+    private static lastAcceptedTokenLimit?: { endpoint: string; model: string; parameter: TokenLimitParameter };
     private isMultiline: boolean;
     private settings: OCRSettings;
     private promptType: "latex" | "markdown";
@@ -66,7 +69,7 @@ export class AIModelConverter implements OCRProvider {
             });
 
             if (!response.ok) {
-                throw new Error(`Ollama request failed with status ${response.status}${await this.readErrorDetail(response)}`);
+                throw this.requestError("Ollama", response.status, await this.readErrorBody(response));
             }
 
             const data = await this.readJsonObject(response, "Ollama");
@@ -81,11 +84,7 @@ export class AIModelConverter implements OCRProvider {
         }
 
         const { endpoint, model, maxTokens } = this.settings.aiModel;
-        const tokenLimitKey = URL.parse(endpoint)?.origin === "https://api.openai.com"
-            ? "max_completion_tokens"
-            : "max_tokens";
 
-        // OpenAI Compatible Payload (default)
         const payload = {
             model,
             messages: [
@@ -104,25 +103,35 @@ export class AIModelConverter implements OCRProvider {
                         }
                     ]
                 }
-            ],
-            [tokenLimitKey]: maxTokens
+            ]
         };
 
-        const headers: any = {
+        const headers: Record<string, string> = {
             "Content-Type": "application/json"
         };
         if (apiKey) {
             headers["Authorization"] = `Bearer ${apiKey}`;
         }
 
-        const response = await fetchWithTimeout(endpoint, {
+        const send = (parameter: TokenLimitParameter) => fetchWithTimeout(endpoint, {
             method: "POST",
             headers: headers,
-            body: JSON.stringify(payload)
+            body: JSON.stringify({ ...payload, [parameter]: maxTokens })
         });
 
+        const initialParameter = this.preferredTokenLimit(endpoint, model);
+        let parameter = initialParameter;
+        let response = await send(parameter);
+        if (response.status === 400) {
+            const detail = await this.readErrorBody(response);
+            if (!this.rejectsTokenLimit(detail, parameter)) {
+                throw this.requestError("AI model", response.status, detail);
+            }
+            parameter = parameter === "max_tokens" ? "max_completion_tokens" : "max_tokens";
+            response = await send(parameter);
+        }
         if (!response.ok) {
-            throw new Error(`AI model request failed with status ${response.status}${await this.readErrorDetail(response)}`);
+            throw this.requestError("AI model", response.status, await this.readErrorBody(response));
         }
 
         const data = await this.readJsonObject(response, "AI model");
@@ -136,7 +145,42 @@ export class AIModelConverter implements OCRProvider {
             : "";
         if (!result) throw new Error("AI model returned empty content");
 
+        if (parameter !== initialParameter) {
+            AIModelConverter.lastAcceptedTokenLimit = { endpoint, model, parameter };
+        }
         return this.processResult(result);
+    }
+
+    private preferredTokenLimit(endpoint: string, model: string): TokenLimitParameter {
+        const lastAccepted = AIModelConverter.lastAcceptedTokenLimit;
+        if (lastAccepted?.endpoint === endpoint && lastAccepted.model === model) {
+            return lastAccepted.parameter;
+        }
+        try {
+            if (new URL(endpoint).origin === "https://api.openai.com") return "max_completion_tokens";
+        } catch {
+            // Leave endpoint validation to the request transport.
+        }
+        return "max_tokens";
+    }
+
+    private rejectsTokenLimit(body: string, parameter: TokenLimitParameter): boolean {
+        let message = body;
+        try {
+            const data: unknown = JSON.parse(body);
+            if (!this.isRecord(data) || !this.isRecord(data.error)) return false;
+            const { code, param, message: errorMessage } = data.error;
+            if (typeof param === "string" && param !== parameter) return false;
+            if (param === parameter && (code === "unsupported_parameter" || code === "unknown_parameter")) {
+                return true;
+            }
+            if (typeof errorMessage !== "string") return false;
+            message = errorMessage;
+        } catch {
+            // Some compatible endpoints report request validation errors as plain text.
+        }
+        const rejected = /^\s*(?:(?:unsupported|unknown|unrecognized)\s+(?:request\s+)?parameter|unrecognized request argument supplied)\s*:?\s*["'`]?([a-z_][\w.]*)\b/i.exec(message);
+        return rejected?.[1]?.toLowerCase() === parameter;
     }
 
     private async readJsonObject(response: Response, provider: string): Promise<Record<string, unknown>> {
@@ -150,13 +194,17 @@ export class AIModelConverter implements OCRProvider {
         return data;
     }
 
-    private async readErrorDetail(response: Response): Promise<string> {
+    private async readErrorBody(response: Response): Promise<string> {
         try {
-            const detail = (await readResponseTextWithLimit(response, 16 * 1024)).trim();
-            return detail ? `: ${detail.slice(0, 300)}` : "";
+            return (await readResponseTextWithLimit(response, 16 * 1024)).trim();
         } catch {
             return "";
         }
+    }
+
+    private requestError(provider: string, status: number, detail: string): Error {
+        const suffix = detail ? `: ${detail.slice(0, 300)}` : "";
+        return new Error(`${provider} request failed with status ${status}${suffix}`);
     }
 
     private isRecord(value: unknown): value is Record<string, unknown> {
