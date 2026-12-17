@@ -1,3 +1,4 @@
+import * as obsidian from "obsidian";
 import { moment as obsidianMoment } from 'obsidian';
 import en from './locale/en';
 import zhCN from './locale/zh-cn';
@@ -7,7 +8,24 @@ const localeMap: { [key: string]: Partial<typeof en> } = {
     'zh-cn': zhCN,
 };
 
+function interfaceLanguage(): string {
+    try {
+        const api = obsidian as typeof obsidian & { getLanguage?: () => string };
+        const language = api.getLanguage?.();
+        if (language) return language;
+    } catch {
+        // Older Obsidian versions may not expose the language API.
+    }
+    try {
+        return globalThis.localStorage?.getItem("language") || "";
+    } catch {
+        return "";
+    }
+}
+
 function getLocale(): string {
+    const language = interfaceLanguage();
+    if (language) return language;
     try {
         const windowMoment = (globalThis as any).window?.moment;
         if (typeof windowMoment?.locale === 'function') {
@@ -30,7 +48,7 @@ function getLocale(): string {
 
 export function t(str: keyof typeof en, vars?: any[]): string {
     const locale = getLocale();
-    const currentLocale = locale === 'zh-cn' ? 'zh-cn' : 'en';
+    const currentLocale = /^zh(?:[-_]|$)/i.test(locale) ? 'zh-cn' : 'en';
     const dict = localeMap[currentLocale];
     let result: string = str;
     if (dict && (dict as any)[str]) {
