@@ -1,3 +1,4 @@
+import { handleChange } from "./utils/settings/lifecycle";
 import { Setting } from "obsidian";
 import type { Control, Value, Fields } from "./searchable-settings";
 import { t } from "./lang/helpers";
@@ -24,7 +25,7 @@ export function rows(target: Target) {
 		) {
 			custom(key, desc, (row) => {
 				const change = (v: string | boolean | number) => {
-					void write(v as Value<C>);
+					handleChange(() => write(v as Value<C>));
 				};
 				switch (control.type) {
 					case "toggle":

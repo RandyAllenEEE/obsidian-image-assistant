@@ -1,3 +1,4 @@
+import { settingsWriter, watchExit, reportApplyError } from "./utils/settings/lifecycle";
 import {
     Plugin,
     Editor,
@@ -59,6 +60,7 @@ import { ImageReferenceIndexService } from "./utils/ImageReferenceIndexService";
 import { DrawingModuleController } from "./drawing/DrawingModuleController";
 
 export default class ImageConverterPlugin extends Plugin {
+    readonly settingsWriter = settingsWriter(this, () => this.settings, data => this.saveData(data));
     declare settings: ImageAssistantSettings;
     private legacyUploadHistory: unknown[] = [];
     private resolveComponentsReady!: () => void;
@@ -106,10 +108,10 @@ export default class ImageConverterPlugin extends Plugin {
     vaultReferenceManager: VaultReferenceManager;
     referenceIndexService: ImageReferenceIndexService;
     drawingModule: DrawingModuleController;
-    private settingsSaveQueue: Promise<void> = Promise.resolve();
     private runtimeUnloaded = false;
 
     async onload() {
+        watchExit(this, this.settingsWriter);
         this.runtimeUnloaded = false;
         await this.loadSettings();
 
@@ -367,6 +369,7 @@ export default class ImageConverterPlugin extends Plugin {
     }
 
     onunload(): void {
+        void this.settingsWriter.stop().catch(reportApplyError);
         this.runtimeUnloaded = true;
         // Obsidian does not await plugin unload. The drawing controller nevertheless
         // sequences flush/recovery before detaching only the exact Draw.io view instances
@@ -419,10 +422,10 @@ export default class ImageConverterPlugin extends Plugin {
 
         if (migratedOcrSecrets) {
             try {
-                await this.saveData(this.settings);
+                await this.settingsWriter.request();
             } catch (error) {
                 console.error("[Image Assistant] Failed to persist migrated OCR secrets:", error);
-                new Notice(t("MSG_SETTINGS_SAVE_FAILED", [getErrorMessage(error)]));
+
             }
         }
     }
@@ -482,18 +485,18 @@ export default class ImageConverterPlugin extends Plugin {
         };
     }
 
-    // Save settings method
-    async saveSettings(): Promise<void> {
+    /** Settings bindings observe the real result. Older processing commands are best effort. */
+    persistSettings(): Promise<void> {
         normalizeSettings(this.settings);
-        const write = this.settingsSaveQueue.then(async () => {
-            await this.saveData(this.settings);
-        });
-        const reported = write.catch(error => {
+        return this.settingsWriter.request();
+    }
+
+    async saveSettings(): Promise<void> {
+        try {
+            await this.persistSettings();
+        } catch (error) {
             console.error("[Image Assistant] Failed to save settings:", error);
-            new Notice(t("MSG_SETTINGS_SAVE_FAILED", [getErrorMessage(error)]));
-        });
-        this.settingsSaveQueue = reported;
-        return reported;
+        }
     }
 
     public consumeLegacyUploadHistory(): unknown[] {

@@ -23,7 +23,7 @@ function interfaceLanguage(): string {
     }
 }
 
-function getLocale(): string {
+export function getLocale(): string {
     const language = interfaceLanguage();
     if (language) return language;
     try {

@@ -1,3 +1,5 @@
+import type { App, Plugin } from "obsidian";
+import { reportApplyError } from "./utils/settings/lifecycle";
 import { PluginSettingTab, Setting } from "obsidian";
 
 // The runtime checks below keep older Obsidian versions on the existing display() path.
@@ -113,12 +115,18 @@ export class SettingsTree {
 }
 
 export abstract class SearchableTab extends PluginSettingTab {
+	private readonly writer?: { flush(): Promise<void> };
+	constructor(app: App, owner: Plugin) {
+	  super(app, owner);
+	  this.writer = (owner as Plugin & { settingsWriter?: { flush(): Promise<void> } }).settingsWriter;
+	}
 	private tree?: SettingsTree;
 
 	protected abstract defineSettings(): SettingsTree;
 
 	hide(): void {
 		this.tree?.cleanup.forEach((cleanup) => cleanup());
+		void this.writer?.flush().catch(reportApplyError);
 		super.hide();
 	}
 
@@ -145,7 +153,11 @@ export abstract class SearchableTab extends PluginSettingTab {
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		const binding = this.tree?.bindings.get(key);
 		if (!binding || Object.is(binding.read(), value)) return;
-		await binding.write(value);
+		try {
+			await binding.write(value);
+		} catch (error) {
+			reportApplyError(error);
+		}
 	}
 
 	protected refreshSettings(structure = true): void {
