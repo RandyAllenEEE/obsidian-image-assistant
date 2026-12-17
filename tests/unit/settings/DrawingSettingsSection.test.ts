@@ -15,7 +15,7 @@ describe("DrawingSettingsSection", () => {
         await Promise.resolve();
 
         expect(fixture.plugin.settings.drawing.provider).toBe("drawio");
-        expect(fixture.refresh).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(fixture.refresh).toHaveBeenCalledOnce());
     });
 
     it("nests a live Next AI master toggle without collapsing on control clicks", async () => {
@@ -35,7 +35,7 @@ describe("DrawingSettingsSection", () => {
 
         expect(fixture.plugin.settings.drawing.drawio.nextAi.enabled).toBe(true);
         expect(fixture.state.nextAiSectionCollapsed).toBe(false);
-        expect(fixture.plugin.drawingModule.refreshNextAi).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(fixture.plugin.drawingModule.refreshNextAi).toHaveBeenCalledOnce());
     });
 
     it("does not redraw disabled settings until managed Draw.io views finish preparing", async () => {
@@ -55,6 +55,26 @@ describe("DrawingSettingsSection", () => {
 
         finishDisable();
         await vi.waitFor(() => expect(fixture.refresh).toHaveBeenCalledOnce());
+    });
+
+    it("ignores a delayed disable after switching back to Draw.io", async () => {
+        const fixture = makeFixture();
+        fixture.plugin.settings.drawing.provider = "drawio";
+        let release!: () => void;
+        fixture.plugin.persistSettings = vi.fn().mockImplementationOnce(
+            () => new Promise<void>(resolve => { release = resolve; })
+        ).mockResolvedValue(undefined);
+        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        const provider = fixture.container.querySelector("select")!;
+        for (const value of ["disabled", "drawio"]) {
+            provider.value = value;
+            provider.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        release();
+        await vi.waitFor(() => expect(fixture.refresh).toHaveBeenCalledOnce());
+        expect(fixture.plugin.drawingModule.disable).not.toHaveBeenCalled();
+        expect(fixture.plugin.persistSettings).toHaveBeenCalledTimes(2);
+        expect(fixture.plugin.saveSettings).not.toHaveBeenCalled();
     });
 
     it("renders Secret Storage and connection controls only inside enabled Next AI", () => {

@@ -39,7 +39,7 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "copyright": "Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>",
       "source": "https://github.com/moxystudio/node-cross-spawn"

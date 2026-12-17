@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.0.0 - 2026-12-17
+
+- Search caption, layout, OCR, drawing and image processing options in Obsidian.
+- Respect table caption widths and alignment, center standalone images in Admonitions and hide captions while their source is visible.
+- Ignore superseded drawing changes so a delayed save cannot close a re-enabled editor.
+- Keep OCR secrets in SecretStorage and support endpoints that reject the default token limit parameter.
+- Keep existing settings and minimum Obsidian version (1.13.4). Pending edits are flushed on close. Failed writes show a notice and can be retried without discarding changes in memory.
+
+The release's `licenses-and-source.zip` contains licenses, notices and verified corresponding source for the bundled HEIC decoder.
+
 ## 6.0.2 - 2026-11-22
 
 - Align the settings layout and keep short drawing dropdowns on the same row in narrow windows.

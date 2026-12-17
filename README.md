@@ -22,6 +22,10 @@
 
 ---
 
+## What's New in v7.0.0
+
+Use native settings search for captions, OCR, drawings and image processing. Table captions respect width and alignment. Captions hide while editing image source, and rapid drawing changes no longer close a re-enabled editor. Existing settings and secret references are preserved.
+
 ## What's New in v6.0.2
 
 Align the settings layout and keep short drawing dropdowns on the same row in narrow windows. Use Obsidian search in the variable browser and keep long variables within their columns. Support keyboard navigation of local-processing tabs and keyboard copying of variables.

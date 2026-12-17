@@ -16,14 +16,15 @@ export function renderDrawioSettingsSection(
 	refreshDisplay: () => void
 ): void {
 	const drawio = plugin.settings.drawing.drawio;
+	const settings = settingsOf(plugin);
 	rows(contentEl).custom("SETTING_DRAWING_EMBED_URL", "SETTING_DRAWING_EMBED_URL_DESC", (urlSetting) => {
 		urlSetting.addText((text) => {
 			text.setPlaceholder("https://embed.diagrams.net/")
 				.setValue(drawio.embedUrl)
 				.onChange(observe(async (value) => {
-					drawio.embedUrl = value;
-					await plugin.saveSettings();
-					plugin.drawingModule.notifyEmbedUrlChanged();
+					const isCurrent = settings.beginEdit("drawing.drawio.embedUrl");
+					await settings.write("drawing.drawio.embedUrl", value);
+					if (isCurrent()) plugin.drawingModule.notifyEmbedUrlChanged();
 				}));
 			text.inputEl.addClass("image-assistant-drawing-url-input");
 		});
@@ -87,8 +88,9 @@ export function renderDrawioSettingsSection(
 
 	const nextAi = drawio.nextAi;
 	const onChange = async (value: boolean) => {
-		nextAi.enabled = value;
-		await plugin.saveSettings();
+		const isCurrent = settings.beginEdit("drawing.drawio.nextAi.enabled");
+		await settings.write("drawing.drawio.nextAi.enabled", value);
+		if (!isCurrent()) return;
 		plugin.drawingModule.refreshNextAi();
 		refreshDisplay();
 	};
@@ -108,7 +110,7 @@ export function renderDrawioSettingsSection(
 				state.nextAiSectionCollapsed = collapsed;
 			}
 		});
-		nested.header.addToggle((toggle) => toggle.setValue(nextAi.enabled).onChange(onChange));
+		nested.header.addToggle((toggle) => toggle.setValue(nextAi.enabled).onChange(observe(onChange)));
 		nestedContent = nested.contentEl;
 	}
 	if (!nextAi.enabled) return;

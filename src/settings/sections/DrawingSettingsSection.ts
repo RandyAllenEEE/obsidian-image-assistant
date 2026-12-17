@@ -1,3 +1,5 @@
+import { observe } from "../../utils/settings/lifecycle";
+import { settingsOf } from "../../utils/settings/fields";
 import { type Target } from "../../setting-rows";
 import type ImageConverterPlugin from "../../main";
 import { renderDrawioSettingsSection } from "../../drawing/drawio/DrawioSettingsSection";
@@ -12,11 +14,13 @@ export function renderDrawingSettingsSection(
 	state: SettingsUIState,
 	refreshDisplay: () => void
 ): void {
+	const settings = settingsOf(plugin);
 	const onChange = async (value: DrawingProvider) => {
-		plugin.settings.drawing.provider = value;
-		await plugin.saveSettings();
+		const isCurrent = settings.beginEdit("drawing.provider");
+		await settings.write("drawing.provider", value);
+		if (!isCurrent() || plugin.settings.drawing.provider !== value) return;
 		if (value === "disabled") await plugin.drawingModule.disable();
-		refreshDisplay();
+		if (isCurrent()) refreshDisplay();
 	};
 	let contentEl: Target;
 	if ("field" in containerEl) {
@@ -52,7 +56,7 @@ export function renderDrawingSettingsSection(
 				.addOption("drawio", t("SETTING_DRAWING_DRAWIO"))
 				.addOption("excalidraw", t("SETTING_DRAWING_EXCALIDRAW"))
 				.setValue(plugin.settings.drawing.provider)
-				.onChange(onChange)
+				.onChange(observe(onChange))
 		);
 	}
 	if (plugin.settings.drawing.provider === "drawio") {

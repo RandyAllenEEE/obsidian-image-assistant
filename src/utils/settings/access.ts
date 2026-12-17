@@ -53,8 +53,16 @@ export class SettingsAccess<T> {
       immutable?: boolean;
       optional?: readonly SettingPath<T>[];
       isClosed?: () => boolean;
-    } = {}
+    } = {},
+    private readonly edits = new Map<string, number>()
   ) {}
+
+  /** Track the latest intent even if refreshing the settings tree rebuilds the control. */
+  beginEdit(path: SettingPath<T>): () => boolean {
+    const revision = (this.edits.get(path) ?? 0) + 1;
+    this.edits.set(path, revision);
+    return () => !this.isClosed() && this.edits.get(path) === revision;
+  }
 
   isClosed(): boolean { return this.options.isClosed?.() ?? false; }
 

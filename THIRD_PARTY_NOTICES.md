@@ -67,7 +67,7 @@ The following pinned dependencies also have non-zero bytes in the production bun
 | --- | --- | --- |
 | `@borewit/text-codec` | 0.2.2 | MIT |
 | `@tokenizer/inflate` | 0.4.1 | MIT |
-| `cross-spawn` | 7.0.6 | MIT |
+| `cross-spawn` | 7.1.2 | MIT |
 | `debug` | 4.4.3 | MIT |
 | `eventsource-parser` | 3.1.1 | MIT |
 | `fabric` | 7.4.0 | MIT |

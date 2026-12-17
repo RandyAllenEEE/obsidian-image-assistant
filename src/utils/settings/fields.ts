@@ -30,7 +30,6 @@ export function fieldsFor<T>(
 ): { field<P extends SettingPath<T>, C extends Control>(def: Definition<T, P, C>): void } {
   return {
     field<P extends SettingPath<T>, C extends Control>(def: Definition<T, P, C>) {
-      let lastEdit = 0;
       const read = () => {
         const stored = settings.read(def.path);
         return def.fromStorage ? def.fromStorage(stored) : (stored as unknown as Value<C>);
@@ -48,7 +47,7 @@ export function fieldsFor<T>(
           return;
         const value = def.toStorage ? def.toStorage(input) : (input as unknown as Stored<T, P>);
         if (Object.is(settings.read(def.path), value)) return;
-        const edit = ++lastEdit;
+        const isCurrent = settings.beginEdit(def.path);
         const saved = settings.write(def.path, value);
         try {
           def.refresh?.();
@@ -56,7 +55,7 @@ export function fieldsFor<T>(
           await saved;
         }
         // A → B → A has the same final value as the first edit, but only the last hook may run.
-        if (edit === lastEdit && !settings.isClosed() && Object.is(settings.read(def.path), value)) {
+        if (isCurrent() && Object.is(settings.read(def.path), value)) {
           await def.onChanged?.(value);
         }
       };
@@ -65,15 +64,23 @@ export function fieldsFor<T>(
   };
 }
 
+const editsByOwner = new WeakMap<{ settings: unknown }, Map<string, number>>();
+
 export function settingsOf<T>(owner: {
   settings: T;
   settingsWriter?: { isClosed(): boolean };
   persistSettings?(): Promise<void>;
   saveSettings(): Promise<void>;
 }): SettingsAccess<T> {
+  let edits = editsByOwner.get(owner);
+  if (!edits) {
+    edits = new Map();
+    editsByOwner.set(owner, edits);
+  }
   return new SettingsAccess(
     () => owner.settings,
     () => owner.persistSettings?.() ?? owner.saveSettings(),
-    { isClosed: () => owner.settingsWriter?.isClosed() ?? false }
+    { isClosed: () => owner.settingsWriter?.isClosed() ?? false },
+    edits
   );
 }

@@ -74,7 +74,7 @@ export function renderCaptionSettingsSection(
 		const header = new Setting(section)
 			.setName(t("SETTING_IMG_CAPTION_SECTION"))
 			.setHeading()
-			.addToggle((toggle) => toggle.setValue(plugin.settings.captions.enabled).onChange(onChange));
+			.addToggle((toggle) => toggle.setValue(plugin.settings.captions.enabled).onChange(observe(onChange)));
 
 		section.prepend(header.settingEl);
 		header.settingEl.addClass("settings-section-header", "assistant-settings-section-header");
