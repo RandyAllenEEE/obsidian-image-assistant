@@ -49,17 +49,23 @@ export class SettingsAccess<T> {
   constructor(
     private readonly current: () => T,
     private readonly save: (next: T) => Promise<void>,
-    private readonly immutable = false,
-    private readonly optional: readonly SettingPath<T>[] = []
+    private readonly options: {
+      immutable?: boolean;
+      optional?: readonly SettingPath<T>[];
+      isClosed?: () => boolean;
+    } = {}
   ) {}
 
+  isClosed(): boolean { return this.options.isClosed?.() ?? false; }
+
   read<P extends SettingPath<T>>(path: P): Stored<T, P> {
-    return field(this.current(), path, this.optional).value as Stored<T, P>;
+    return field(this.current(), path, this.options.optional ?? []).value as Stored<T, P>;
   }
 
   async write<P extends SettingPath<T>>(path: P, value: Stored<T, P>): Promise<void> {
+    if (this.isClosed()) return;
     const original = this.current();
-    const { keys, value: before } = field(original, path, this.optional);
+    const { keys, value: before } = field(original, path, this.options.optional ?? []);
     if (Object.is(before, value)) return;
     if (
       (before !== undefined && typeof value !== typeof before) ||
@@ -68,11 +74,11 @@ export class SettingsAccess<T> {
     ) {
       throw new Error("Invalid settings value");
     }
-    const next = this.immutable ? { ...original } : original;
+    const next = this.options.immutable ? { ...original } : original;
     let parent = next as Record<string, unknown>;
     for (const key of keys.slice(0, -1)) {
       const child = parent[key] as Record<string, unknown>;
-      parent = this.immutable ? (parent[key] = { ...child }) : child;
+      parent = this.options.immutable ? (parent[key] = { ...child }) : child;
     }
     parent[keys[keys.length - 1]] = value;
     return this.save(next);

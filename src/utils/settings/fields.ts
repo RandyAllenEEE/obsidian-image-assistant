@@ -30,11 +30,16 @@ export function fieldsFor<T>(
 ): { field<P extends SettingPath<T>, C extends Control>(def: Definition<T, P, C>): void } {
   return {
     field<P extends SettingPath<T>, C extends Control>(def: Definition<T, P, C>) {
+      let lastEdit = 0;
       const read = () => {
         const stored = settings.read(def.path);
         return def.fromStorage ? def.fromStorage(stored) : (stored as unknown as Value<C>);
       };
       const change = async (input: Value<C>) => {
+        const kind = def.control.type;
+        if (kind === "number" || kind === "slider") {
+          if (typeof input !== "number" || !Number.isFinite(input)) return;
+        } else if (typeof input !== (kind === "toggle" ? "boolean" : "string")) return;
         if (def.validate && !def.validate(input)) return;
         if (
           def.control.type === "dropdown" &&
@@ -43,13 +48,17 @@ export function fieldsFor<T>(
           return;
         const value = def.toStorage ? def.toStorage(input) : (input as unknown as Stored<T, P>);
         if (Object.is(settings.read(def.path), value)) return;
+        const edit = ++lastEdit;
         const saved = settings.write(def.path, value);
         try {
           def.refresh?.();
         } finally {
           await saved;
         }
-        if (Object.is(settings.read(def.path), value)) await def.onChanged?.(value);
+        // A → B → A has the same final value as the first edit, but only the last hook may run.
+        if (edit === lastEdit && !settings.isClosed() && Object.is(settings.read(def.path), value)) {
+          await def.onChanged?.(value);
+        }
       };
       rows.field(def.name, def.desc, def.control, read, change, def.aliases, def.visible, def.path);
     }
@@ -58,11 +67,13 @@ export function fieldsFor<T>(
 
 export function settingsOf<T>(owner: {
   settings: T;
+  settingsWriter?: { isClosed(): boolean };
   persistSettings?(): Promise<void>;
   saveSettings(): Promise<void>;
 }): SettingsAccess<T> {
   return new SettingsAccess(
     () => owner.settings,
-    () => owner.persistSettings?.() ?? owner.saveSettings()
+    () => owner.persistSettings?.() ?? owner.saveSettings(),
+    { isClosed: () => owner.settingsWriter?.isClosed() ?? false }
   );
 }

@@ -13,7 +13,7 @@ test("uses live typed paths without overwriting siblings, creating keys or mutat
             state = next;
             calls++;
         },
-        true
+        { immutable: true }
     );
     await settings.write("section.enabled", false);
     expect(original.section.enabled).toBe(true);
@@ -74,4 +74,18 @@ test("validates and converts values, reports apply failures without repeating a 
     await expect(change("3")).rejects.toThrow("apply");
     expect(read()).toBe("3");
     expect(saves).toBe(1);
+});
+
+test("only applies the newest change even when the value returns to an earlier input", async () => {
+  let change!: (v: boolean) => Promise<void>;
+  const rows = { field: (...args: unknown[]) => { change = args[4] as typeof change; } } as Pick<Fields, "field">;
+  const data = { enabled: false };
+  const applied: boolean[] = [];
+  const access = new SettingsAccess(() => data, () => Promise.resolve());
+  fieldsFor(rows, access).field({
+    name: "enabled", control: { type: "toggle" }, path: "enabled",
+    onChanged: value => { applied.push(value); }
+  });
+  await Promise.all([change(true), change(false), change(true)]);
+  expect(applied).toEqual([true]);
 });
