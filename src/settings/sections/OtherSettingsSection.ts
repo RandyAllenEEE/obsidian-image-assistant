@@ -1,3 +1,4 @@
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { createSettingsList } from "../settings-list";
 import { Setting, setIcon } from "obsidian";
@@ -72,48 +73,34 @@ export function renderOtherSettingsSection(
 
 	// Rendered callouts and Admonition blocks are always indexed; this toggle
 	// controls only source-only fenced code blocks.
-	rows(settingsContentWrapper).field(
-		"SETTING_CODE_BLOCK_IMAGE_LINK_INDEXING_NAME",
-		"SETTING_CODE_BLOCK_IMAGE_LINK_INDEXING_DESC",
-		{ type: "toggle" },
-		() => plugin.settings.global.codeBlockImageLinkIndexing,
-		async (value) => {
-			plugin.settings.global.codeBlockImageLinkIndexing = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_CODE_BLOCK_IMAGE_LINK_INDEXING_NAME",
+		desc: "SETTING_CODE_BLOCK_IMAGE_LINK_INDEXING_DESC",
+		control: { type: "toggle" },
+		path: "global.codeBlockImageLinkIndexing"
+	});
 
-	rows(settingsContentWrapper).field(
-		"SETTING_SHOW_NOTIFICATION_NAME",
-		"SETTING_SHOW_NOTIFICATION_DESC",
-		{ type: "toggle" },
-		() => plugin.settings.global.showSpaceSavedNotification,
-		async (value) => {
-			plugin.settings.global.showSpaceSavedNotification = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_SHOW_NOTIFICATION_NAME",
+		desc: "SETTING_SHOW_NOTIFICATION_DESC",
+		control: { type: "toggle" },
+		path: "global.showSpaceSavedNotification"
+	});
 
-	rows(settingsContentWrapper).field(
-		"SETTING_CONCURRENCY_NAME",
-		"SETTING_CONCURRENCY_DESC",
-		{ type: "slider", min: 1, max: 10, step: 1 },
-		() => plugin.settings.global.batchConcurrency,
-		async (value) => {
-			plugin.settings.global.batchConcurrency = value;
-			plugin.updateConcurrentQueue(value);
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_CONCURRENCY_NAME",
+		desc: "SETTING_CONCURRENCY_DESC",
+		control: { type: "slider", min: 1, max: 10, step: 1 },
+		path: "global.batchConcurrency",
+		onChanged: value => plugin.updateConcurrentQueue(value)
+	});
 
-	rows(settingsContentWrapper).field(
-		"SETTING_REVERT_IF_LARGER_NAME",
-		"SETTING_REVERT_IF_LARGER_DESC",
-		{ type: "toggle" },
-		() => !plugin.settings.localProcessing.conversion.allowLargerFiles,
-		async (value) => {
-			plugin.settings.localProcessing.conversion.allowLargerFiles = !value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_REVERT_IF_LARGER_NAME",
+		desc: "SETTING_REVERT_IF_LARGER_DESC",
+		control: { type: "toggle" },
+		path: "localProcessing.conversion.allowLargerFiles",
+		fromStorage: value => !value,
+		toStorage: value => !value
+	});
 }

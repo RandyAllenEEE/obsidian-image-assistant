@@ -1,3 +1,5 @@
+import { observe } from "../../utils/settings/lifecycle";
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { createSettingsList } from "../settings-list";
 import { Notice, Setting, setIcon } from "obsidian";
@@ -52,14 +54,17 @@ export function renderCaptionSettingsSection(
 	let content: Target;
 	if ("field" in containerEl) {
 		content = containerEl;
-		containerEl.field(
-			"SETTING_IMG_CAPTION_SECTION",
-			undefined,
-			{ type: "toggle" },
-			() => plugin.settings.captions.enabled,
-			onChange,
-			["caption", "figure caption", t("SETTING_CAPTION_ALIGN"), t("SETTING_CAPTION_WIDTH_MODE")]
-		);
+		fieldsFor(containerEl, settingsOf(plugin)).field({
+			name: "SETTING_IMG_CAPTION_SECTION",
+			control: { type: "toggle" },
+			path: "captions.enabled",
+			aliases: ["caption", "figure caption", t("SETTING_CAPTION_ALIGN"), t("SETTING_CAPTION_WIDTH_MODE")],
+			refresh: refreshDisplay,
+			onChanged: value => {
+				refreshCaption(plugin, "behavior");
+				if (!value) new Notice(t("NOTICE_IMAGE_CAPTION_DISABLED"), 2000);
+			}
+		});
 	} else {
 		const section = createSettingsList(containerEl).createDiv("image-converter-settings-section");
 		section.addClass("image-caption-settings-section");
@@ -252,18 +257,22 @@ export function renderCaptionSettingsSection(
 			button
 				.setIcon("rotate-ccw")
 				.setTooltip(t("SETTING_CAPTION_RESET_STYLES_TOOLTIP"))
-				.onClick(async () => {
+				.onClick(observe(async () => {
 					resetVisualSettings(plugin.settings.captions);
 					updatePreview();
 					await saveCaptionSetting(plugin, "behavior");
 					refreshDisplay();
-				})
+				}))
 		);
 	});
 }
 
 async function saveCaptionSetting(plugin: ImageConverterPlugin, refreshMode: CaptionRefreshMode): Promise<void> {
-	await plugin.saveSettings();
+	await (plugin.persistSettings?.() ?? plugin.saveSettings());
+	refreshCaption(plugin, refreshMode);
+}
+
+function refreshCaption(plugin: ImageConverterPlugin, refreshMode: CaptionRefreshMode): void {
 	if (refreshMode === "styles") {
 		plugin.imageCaption?.updateStyles();
 		return;
@@ -290,24 +299,21 @@ function renderCaptionTextSetting(
 		onChange?: () => void;
 	}
 ): void {
-	rows(containerEl).field(
-		options.nameKey,
-		options.descKey,
-		{ type: "text", placeholder: options.placeholder },
-		() => plugin.settings.captions[options.key],
-		async (value) => {
-			setCaptionSetting(plugin.settings.captions, options.key, value);
-			options.onChange?.();
-			await saveCaptionSetting(plugin, options.refreshMode ?? "styles");
-		}
-	);
+	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+		name: options.nameKey,
+		desc: options.descKey,
+		control: { type: "text", placeholder: options.placeholder },
+		path: `captions.${options.key}` as const,
+		refresh: options.onChange,
+		onChanged: () => refreshCaption(plugin, options.refreshMode ?? "styles")
+	});
 }
 
-function renderCaptionDropdownSetting<K extends CaptionDropdownKey>(
+function renderCaptionDropdownSetting(
 	containerEl: Target,
 	plugin: ImageConverterPlugin,
 	options: {
-		key: K;
+		key: CaptionDropdownKey;
 		nameKey: Parameters<typeof t>[0];
 		descKey?: Parameters<typeof t>[0];
 		options: Record<string, string>;
@@ -315,18 +321,14 @@ function renderCaptionDropdownSetting<K extends CaptionDropdownKey>(
 		onChange?: () => void;
 	}
 ): void {
-	rows(containerEl).field(
-		options.nameKey,
-		options.descKey,
-		{ type: "dropdown", options: options.options },
-		() => plugin.settings.captions[options.key],
-		async (value) => {
-			if (!Object.prototype.hasOwnProperty.call(options.options, value)) return;
-			setCaptionSetting(plugin.settings.captions, options.key, value as CaptionSettings[K]);
-			options.onChange?.();
-			await saveCaptionSetting(plugin, options.refreshMode ?? "styles");
-		}
-	);
+	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+		name: options.nameKey,
+		desc: options.descKey,
+		control: { type: "dropdown", options: options.options },
+		path: `captions.${options.key}` as const,
+		refresh: options.onChange,
+		onChanged: () => refreshCaption(plugin, options.refreshMode ?? "styles")
+	});
 }
 
 function renderCaptionToggleSetting(
@@ -338,16 +340,13 @@ function renderCaptionToggleSetting(
 		descKey: Parameters<typeof t>[0];
 	}
 ): void {
-	rows(containerEl).field(
-		options.nameKey,
-		options.descKey,
-		{ type: "toggle" },
-		() => plugin.settings.captions[options.key],
-		async (value) => {
-			setCaptionSetting(plugin.settings.captions, options.key, value);
-			await saveCaptionSetting(plugin, "behavior");
-		}
-	);
+	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+		name: options.nameKey,
+		desc: options.descKey,
+		control: { type: "toggle" },
+		path: `captions.${options.key}` as const,
+		onChanged: () => refreshCaption(plugin, "behavior")
+	});
 }
 
 function renderCaptionOpacitySetting(
@@ -355,17 +354,16 @@ function renderCaptionOpacitySetting(
 	plugin: ImageConverterPlugin,
 	onChange: () => void
 ): void {
-	rows(containerEl).field(
-		"SETTING_CAPTION_OPACITY",
-		"SETTING_CAPTION_OPACITY_DESC",
-		{ type: "slider", min: 0, max: 1, step: 0.05 },
-		() => normalizeOpacity(plugin.settings.captions.opacity),
-		async (value) => {
-			plugin.settings.captions.opacity = Number(value.toFixed(2)).toString();
-			onChange();
-			await saveCaptionSetting(plugin, "styles");
-		}
-	);
+	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+		name: "SETTING_CAPTION_OPACITY",
+		desc: "SETTING_CAPTION_OPACITY_DESC",
+		control: { type: "slider", min: 0, max: 1, step: 0.05 },
+		path: "captions.opacity",
+		fromStorage: normalizeOpacity,
+		toStorage: value => Number(value.toFixed(2)).toString(),
+		refresh: onChange,
+		onChanged: () => refreshCaption(plugin, "styles")
+	});
 }
 
 function renderCaptionMaxLinesSetting(
@@ -386,13 +384,13 @@ function renderCaptionMaxLinesSetting(
 				.setLimits(0, 5, 1)
 				.setValue(plugin.settings.captions.maxLines)
 				.setDynamicTooltip()
-				.onChange(async (value) => {
+				.onChange(observe(async (value) => {
 					const maxLines = Math.min(5, Math.max(0, Math.round(value)));
 					plugin.settings.captions.maxLines = maxLines;
 					updateDescription(maxLines);
 					onChange();
 					await saveCaptionSetting(plugin, "behavior");
-				})
+				}))
 		);
 	});
 }

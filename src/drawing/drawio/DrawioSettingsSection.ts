@@ -1,10 +1,12 @@
+import { observe } from "../../utils/settings/lifecycle";
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { Notice } from "obsidian";
 import type ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
 import { addSecretSettingControl } from "../../settings/components/SecretSettingControl";
 import { createCollapsibleSettingsSection } from "../../settings/components/CollapsibleSettingsSection";
-import type { DrawioTheme, SettingsUIState } from "../../settings/types";
+import type { SettingsUIState } from "../../settings/types";
 import { buildDrawioEmbedUrl } from "./DrawioEmbedUrl";
 
 export function renderDrawioSettingsSection(
@@ -18,11 +20,11 @@ export function renderDrawioSettingsSection(
 		urlSetting.addText((text) => {
 			text.setPlaceholder("https://embed.diagrams.net/")
 				.setValue(drawio.embedUrl)
-				.onChange(async (value) => {
+				.onChange(observe(async (value) => {
 					drawio.embedUrl = value;
 					await plugin.saveSettings();
 					plugin.drawingModule.notifyEmbedUrlChanged();
-				});
+				}));
 			text.inputEl.addClass("image-assistant-drawing-url-input");
 		});
 		try {
@@ -39,10 +41,10 @@ export function renderDrawioSettingsSection(
 			});
 		}
 	});
-	rows(contentEl).field(
-		"SETTING_DRAWING_THEME",
-		"SETTING_DRAWING_THEME_DESC",
-		{
+	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+		name: "SETTING_DRAWING_THEME",
+		desc: "SETTING_DRAWING_THEME_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				kennedy: t("SETTING_DRAWING_THEME_KENNEDY"),
@@ -53,24 +55,16 @@ export function renderDrawioSettingsSection(
 				simple: t("SETTING_DRAWING_THEME_SIMPLE")
 			}
 		},
-		() => drawio.theme,
-		async (value) => {
-			drawio.theme = value as DrawioTheme;
-			await plugin.saveSettings();
-			await plugin.drawingModule.refreshAppearance();
-		}
-	);
-	rows(contentEl).field(
-		"SETTING_DRAWING_FOLLOW_THEME",
-		"SETTING_DRAWING_FOLLOW_THEME_DESC",
-		{ type: "toggle" },
-		() => drawio.followObsidianTheme,
-		async (value) => {
-			drawio.followObsidianTheme = value;
-			await plugin.saveSettings();
-			await plugin.drawingModule.refreshAppearance();
-		}
-	);
+		path: "drawing.drawio.theme",
+		onChanged: async () => { await plugin.drawingModule.refreshAppearance(); }
+	});
+	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+		name: "SETTING_DRAWING_FOLLOW_THEME",
+		desc: "SETTING_DRAWING_FOLLOW_THEME_DESC",
+		control: { type: "toggle" },
+		path: "drawing.drawio.followObsidianTheme",
+		onChanged: async () => { await plugin.drawingModule.refreshAppearance(); }
+	});
 	rows(contentEl).custom("SETTING_DRAWING_TEST", "SETTING_DRAWING_TEST_DESC", (row) => {
 		row.addButton((button) =>
 			button.setButtonText(t("SETTING_DRAWING_TEST_BUTTON")).onClick(async () => {
@@ -125,16 +119,12 @@ export function renderDrawioSettingsSection(
 			cls: "image-assistant-drawing-setting-warning",
 			text: t("SETTING_NEXT_AI_SECURITY_WARNING")
 		});
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_SERVICE_URL",
-		"SETTING_NEXT_AI_SERVICE_URL_DESC",
-		{ type: "text", placeholder: "https://next-ai-drawio.example.com/" },
-		() => nextAi.serviceUrl,
-		async (value) => {
-			nextAi.serviceUrl = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_SERVICE_URL",
+		desc: "SETTING_NEXT_AI_SERVICE_URL_DESC",
+		control: { type: "text", placeholder: "https://next-ai-drawio.example.com/" },
+		path: "drawing.drawio.nextAi.serviceUrl"
+	});
 
 	rows(nestedContent).custom(
 		"SETTING_NEXT_AI_ACCESS_CODE",
@@ -153,16 +143,12 @@ export function renderDrawioSettingsSection(
 		}
 	);
 
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_API_BASE_URL",
-		"SETTING_NEXT_AI_API_BASE_URL_DESC",
-		{ type: "text", placeholder: "https://api.openai.com/v1" },
-		() => nextAi.apiBaseUrl,
-		async (value) => {
-			nextAi.apiBaseUrl = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_API_BASE_URL",
+		desc: "SETTING_NEXT_AI_API_BASE_URL_DESC",
+		control: { type: "text", placeholder: "https://api.openai.com/v1" },
+		path: "drawing.drawio.nextAi.apiBaseUrl"
+	});
 	rows(nestedContent).custom("SETTING_NEXT_AI_API_KEY", "SETTING_NEXT_AI_API_KEY_DESC", (keySetting) => {
 		addSecretSettingControl(
 			keySetting,
@@ -175,39 +161,31 @@ export function renderDrawioSettingsSection(
 			"image-assistant-next-ai-api-key"
 		);
 	});
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_MODEL",
-		"SETTING_NEXT_AI_MODEL_DESC",
-		{ type: "text", placeholder: "gpt-4.1" },
-		() => nextAi.model,
-		async (value) => {
-			nextAi.model = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_MODEL",
+		desc: "SETTING_NEXT_AI_MODEL_DESC",
+		control: { type: "text", placeholder: "gpt-4.1" },
+		path: "drawing.drawio.nextAi.model"
+	});
 	rows(nestedContent).custom("SETTING_NEXT_AI_SYSTEM_MESSAGE", "SETTING_NEXT_AI_SYSTEM_MESSAGE_DESC", (row) => {
 		row.addTextArea((text) => {
-			text.setValue(nextAi.customSystemMessage).onChange(async (value) => {
+			text.setValue(nextAi.customSystemMessage).onChange(observe(async (value) => {
 				nextAi.customSystemMessage = value;
 				await plugin.saveSettings();
-			});
+			}));
 			text.inputEl.rows = 3;
 		});
 	});
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_MINIMAL_STYLE",
-		"SETTING_NEXT_AI_MINIMAL_STYLE_DESC",
-		{ type: "toggle" },
-		() => nextAi.minimalStyle,
-		async (value) => {
-			nextAi.minimalStyle = value;
-			await plugin.saveSettings();
-		}
-	);
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_VISUAL_VALIDATION",
-		"SETTING_NEXT_AI_VISUAL_VALIDATION_DESC",
-		{
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_MINIMAL_STYLE",
+		desc: "SETTING_NEXT_AI_MINIMAL_STYLE_DESC",
+		control: { type: "toggle" },
+		path: "drawing.drawio.nextAi.minimalStyle"
+	});
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_VISUAL_VALIDATION",
+		desc: "SETTING_NEXT_AI_VISUAL_VALIDATION_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				disabled: t("SETTING_NEXT_AI_VISUAL_VALIDATION_DISABLED"),
@@ -215,36 +193,23 @@ export function renderDrawioSettingsSection(
 				"next-ai-server": t("SETTING_NEXT_AI_VISUAL_VALIDATION_SERVER")
 			}
 		},
-		() => nextAi.visualValidationMode,
-		async (value) => {
-			nextAi.visualValidationMode =
-				value === "user-model" ? "user-model" : value === "next-ai-server" ? "next-ai-server" : "disabled";
-			await plugin.saveSettings();
-		}
-	);
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_SEND_SHORTCUT",
-		"SETTING_NEXT_AI_SEND_SHORTCUT_DESC",
-		{
+		path: "drawing.drawio.nextAi.visualValidationMode"
+	});
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_SEND_SHORTCUT",
+		desc: "SETTING_NEXT_AI_SEND_SHORTCUT_DESC",
+		control: {
 			type: "dropdown",
 			options: { "mod-enter": t("SETTING_NEXT_AI_SEND_MOD_ENTER"), enter: t("SETTING_NEXT_AI_SEND_ENTER") }
 		},
-		() => nextAi.sendShortcut,
-		async (value) => {
-			nextAi.sendShortcut = value === "enter" ? "enter" : "mod-enter";
-			await plugin.saveSettings();
-		}
-	);
-	rows(nestedContent).field(
-		"SETTING_NEXT_AI_ALLOW_HTTP",
-		"SETTING_NEXT_AI_ALLOW_HTTP_DESC",
-		{ type: "toggle" },
-		() => nextAi.allowInsecureRemoteHttp,
-		async (value) => {
-			nextAi.allowInsecureRemoteHttp = value;
-			await plugin.saveSettings();
-		}
-	);
+		path: "drawing.drawio.nextAi.sendShortcut"
+	});
+	fieldsFor(rows(nestedContent), settingsOf(plugin)).field({
+		name: "SETTING_NEXT_AI_ALLOW_HTTP",
+		desc: "SETTING_NEXT_AI_ALLOW_HTTP_DESC",
+		control: { type: "toggle" },
+		path: "drawing.drawio.nextAi.allowInsecureRemoteHttp"
+	});
 	rows(nestedContent).custom("SETTING_NEXT_AI_TEST", "SETTING_NEXT_AI_TEST_DESC", (row) => {
 		row.addButton((button) =>
 			button.setButtonText(t("SETTING_NEXT_AI_TEST_BUTTON")).onClick(async () => {

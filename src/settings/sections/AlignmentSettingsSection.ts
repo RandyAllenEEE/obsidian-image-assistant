@@ -1,3 +1,4 @@
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { createSettingsList } from "../settings-list";
 import { Setting, setIcon, Notice } from "obsidian";
@@ -94,39 +95,31 @@ export function renderAlignmentSettingsSection(
 	}
 	if (plugin.settings.alignment.enabled) {
 		// --- Default Alignment Setting ---
-		rows(settingsContentWrapper).field(
-			"SETTING_DEFAULT_ALIGN",
-			"SETTING_DEFAULT_ALIGN_DESC",
-			{
+		fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_DEFAULT_ALIGN",
+			desc: "SETTING_DEFAULT_ALIGN_DESC",
+			control: {
 				type: "dropdown",
 				options: { left: t("ALIGN_LEFT"), center: t("ALIGN_CENTER"), right: t("ALIGN_RIGHT") }
 			},
-			() => plugin.settings.alignment.default,
-			async (rawValue) => {
-				const value = rawValue as "left" | "center" | "right";
-				plugin.settings.alignment.default = value;
-				await plugin.saveSettings();
-				// Refresh images if possible
-				if (plugin.imageStateManager) {
-					plugin.imageStateManager.refreshAllImages();
-				}
-				plugin.imageCaption?.refreshAllViews();
-			}
-		);
-
-		// --- Enable Wrap in Edit Mode Setting ---
-		rows(settingsContentWrapper).field(
-			"SETTING_ENABLE_WRAP_IN_EDIT",
-			"SETTING_ENABLE_WRAP_IN_EDIT_DESC",
-			{ type: "toggle" },
-			() => plugin.settings.alignment.enableEditModeWrap,
-			async (value) => {
-				plugin.settings.alignment.enableEditModeWrap = value;
-				await plugin.saveSettings();
+			path: "alignment.default",
+			onChanged: () => {
 				plugin.imageStateManager?.refreshAllImages();
 				plugin.imageCaption?.refreshAllViews();
 			}
-		);
+		});
+
+		// --- Enable Wrap in Edit Mode Setting ---
+		fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_ENABLE_WRAP_IN_EDIT",
+			desc: "SETTING_ENABLE_WRAP_IN_EDIT_DESC",
+			control: { type: "toggle" },
+			path: "alignment.enableEditModeWrap",
+			onChanged: () => {
+				plugin.imageStateManager?.refreshAllImages();
+				plugin.imageCaption?.refreshAllViews();
+			}
+		});
 	} else {
 		// If disabled, maybe show a small message or just nothing?
 		// keeping empty for cleaner look, valid behavior.

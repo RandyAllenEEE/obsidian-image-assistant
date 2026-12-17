@@ -1,3 +1,4 @@
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
@@ -44,46 +45,34 @@ export function renderCleanerSettingsSection(
 	if (!plugin.settings.cleanerSettings.enabled) return;
 
 	if (plugin.settings.global.enableContextMenu) {
-		rows(settingsContentWrapper).field(
-			"SETTING_CLEANER_CONTEXT_DELETE",
-			"SETTING_CLEANER_CONTEXT_DELETE_DESC",
-			{ type: "toggle" },
-			() => plugin.settings.cleanerSettings.enableDeleteContextMenu,
-			async (value) => {
-				plugin.settings.cleanerSettings.enableDeleteContextMenu = value;
-				await plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_CLEANER_CONTEXT_DELETE",
+			desc: "SETTING_CLEANER_CONTEXT_DELETE_DESC",
+			control: { type: "toggle" },
+			path: "cleanerSettings.enableDeleteContextMenu"
+		});
 	}
 
 	// Base Path
-	rows(settingsContentWrapper).field(
-		"SETTING_CLEANER_BASE_PATH",
-		"SETTING_CLEANER_BASE_PATH_DESC",
-		{ type: "text", placeholder: "attachments" },
-		() => plugin.settings.cleanerSettings.basePath,
-		async (value) => {
-			plugin.settings.cleanerSettings.basePath = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_CLEANER_BASE_PATH",
+		desc: "SETTING_CLEANER_BASE_PATH_DESC",
+		control: { type: "text", placeholder: "attachments" },
+		path: "cleanerSettings.basePath"
+	});
 
-	rows(settingsContentWrapper).field(
-		"SETTING_CLEANER_FILE_TYPES",
-		"SETTING_CLEANER_FILE_TYPES_DESC",
-		{ type: "text", placeholder: "jpg,jpeg,png,webp,pdf" },
-		() => plugin.settings.cleanerSettings.fileTypes,
-		async (value) => {
-			plugin.settings.cleanerSettings.fileTypes = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_CLEANER_FILE_TYPES",
+		desc: "SETTING_CLEANER_FILE_TYPES_DESC",
+		control: { type: "text", placeholder: "jpg,jpeg,png,webp,pdf" },
+		path: "cleanerSettings.fileTypes"
+	});
 
 	// Trash Mode
-	rows(settingsContentWrapper).field(
-		"SETTING_CLEANER_TRASH_MODE",
-		"SETTING_CLEANER_TRASH_MODE_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_CLEANER_TRASH_MODE",
+		desc: "SETTING_CLEANER_TRASH_MODE_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				"follow-obsidian": t("SETTING_CLEANER_TRASH_FOLLOW_OBSIDIAN"),
@@ -92,25 +81,16 @@ export function renderCleanerSettingsSection(
 				custom: t("SETTING_CLEANER_TRASH_CUSTOM")
 			}
 		},
-		() => plugin.settings.cleanerSettings.trashMode,
-		async (rawValue) => {
-			const value = rawValue as "follow-obsidian" | "system" | "obsidian" | "custom";
-			plugin.settings.cleanerSettings.trashMode = value;
-			await plugin.saveSettings();
-			refreshDisplay();
-		}
-	);
+		path: "cleanerSettings.trashMode",
+		refresh: refreshDisplay
+	});
 
 	if (plugin.settings.cleanerSettings.trashMode === "custom") {
-		rows(settingsContentWrapper).field(
-			"SETTING_CLEANER_CUSTOM_PATH",
-			"SETTING_CLEANER_CUSTOM_PATH_DESC",
-			{ type: "text", placeholder: ".trash" },
-			() => plugin.settings.cleanerSettings.customTrashPath,
-			async (value) => {
-				plugin.settings.cleanerSettings.customTrashPath = value;
-				await plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_CLEANER_CUSTOM_PATH",
+			desc: "SETTING_CLEANER_CUSTOM_PATH_DESC",
+			control: { type: "text", placeholder: ".trash" },
+			path: "cleanerSettings.customTrashPath"
+		});
 	}
 }

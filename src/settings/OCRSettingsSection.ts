@@ -1,3 +1,5 @@
+import { observe } from "../utils/settings/lifecycle";
+import { fieldsFor, settingsOf } from "../utils/settings/fields";
 import { rows, type Target } from "../setting-rows";
 import * as obsidian from "obsidian";
 import ImageConverterPlugin from "../main";
@@ -78,10 +80,10 @@ export function renderOCRSettingsSection(
 	}
 
 	// LaTeX Provider
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_LATEX_PROVIDER",
-		"SETTING_OCR_LATEX_PROVIDER_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_LATEX_PROVIDER",
+		desc: "SETTING_OCR_LATEX_PROVIDER_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				SimpleTex: t("SETTING_OCR_LATEX_PROVIDER_SIMPLETEX"),
@@ -90,32 +92,24 @@ export function renderOCRSettingsSection(
 				LLM: t("SETTING_OCR_LATEX_PROVIDER_LLM")
 			}
 		},
-		() => plugin.settings.ocrSettings.latexProvider,
-		async (value: any) => {
-			plugin.settings.ocrSettings.latexProvider = value;
-			await plugin.saveSettings();
-			refreshDisplay(); // Re-render to show relevant config
-		}
-	);
+		path: "ocrSettings.latexProvider",
+		refresh: refreshDisplay
+	});
 
 	// Markdown Provider
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_MARKDOWN_PROVIDER",
-		"SETTING_OCR_MARKDOWN_PROVIDER_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_MARKDOWN_PROVIDER",
+		desc: "SETTING_OCR_MARKDOWN_PROVIDER_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				Texify: t("SETTING_OCR_MARKDOWN_PROVIDER_TEXIFY"),
 				LLM: t("SETTING_OCR_MARKDOWN_PROVIDER_LLM")
 			}
 		},
-		() => plugin.settings.ocrSettings.markdownProvider,
-		async (value: any) => {
-			plugin.settings.ocrSettings.markdownProvider = value;
-			await plugin.saveSettings();
-			refreshDisplay(); // Re-render
-		}
-	);
+		path: "ocrSettings.markdownProvider",
+		refresh: refreshDisplay
+	});
 
 	// ========== Configuration Section ==========
 	if (!("field" in settingsContentWrapper))
@@ -144,10 +138,10 @@ export function renderOCRSettingsSection(
 			try {
 				const sc = new SecretComponent(plugin.app, appIdSetting.controlEl);
 				sc.setValue(plugin.settings.ocrSettings.simpleTex.appIdSecretId || "");
-				sc.onChange(async (id: string) => {
+				sc.onChange(observe(async (id: string) => {
 					plugin.settings.ocrSettings.simpleTex.appIdSecretId = id;
 					await plugin.saveSettings();
-				});
+				}));
 			} catch (e) {
 				console.error("Failed to initialize SecretComponent for App ID", e);
 			}
@@ -157,10 +151,10 @@ export function renderOCRSettingsSection(
 			appIdSetting.addText((text) => {
 				text.setPlaceholder(t("SETTING_OCR_APP_ID"))
 					.setValue(plugin.settings.ocrSettings.simpleTex.appIdSecretId || "")
-					.onChange(async (v) => {
+					.onChange(observe(async (v) => {
 						plugin.settings.ocrSettings.simpleTex.appIdSecretId = v;
 						await plugin.saveSettings();
-					});
+					}));
 				text.inputEl.type = "password";
 			});
 		}
@@ -180,10 +174,10 @@ export function renderOCRSettingsSection(
 				try {
 					const sc = new SecretComponent(plugin.app, appSecretSetting.controlEl);
 					sc.setValue(plugin.settings.ocrSettings.simpleTex.appSecretSecretId || "");
-					sc.onChange(async (id: string) => {
+					sc.onChange(observe(async (id: string) => {
 						plugin.settings.ocrSettings.simpleTex.appSecretSecretId = id;
 						await plugin.saveSettings();
-					});
+					}));
 				} catch (e) {
 					console.error("Failed to initialize SecretComponent for App Secret", e);
 				}
@@ -191,10 +185,10 @@ export function renderOCRSettingsSection(
 				appSecretSetting.addText((text) => {
 					text.setPlaceholder(t("SETTING_OCR_APP_SECRET"))
 						.setValue(plugin.settings.ocrSettings.simpleTex.appSecretSecretId || "")
-						.onChange(async (v) => {
+						.onChange(observe(async (v) => {
 							plugin.settings.ocrSettings.simpleTex.appSecretSecretId = v;
 							await plugin.saveSettings();
-						});
+						}));
 					text.inputEl.type = "password";
 				});
 			}
@@ -212,10 +206,10 @@ export function renderOCRSettingsSection(
 			try {
 				const sc = new SecretComponent(plugin.app, tokenSetting.controlEl);
 				sc.setValue(plugin.settings.ocrSettings.simpleTex.tokenSecretId || "");
-				sc.onChange(async (id: string) => {
+				sc.onChange(observe(async (id: string) => {
 					plugin.settings.ocrSettings.simpleTex.tokenSecretId = id;
 					await plugin.saveSettings();
-				});
+				}));
 			} catch (e) {
 				console.error("Failed to initialize SecretComponent for Token", e);
 			}
@@ -223,10 +217,10 @@ export function renderOCRSettingsSection(
 			tokenSetting.addText((text) => {
 				text.setPlaceholder(t("SETTING_OCR_TOKEN"))
 					.setValue(plugin.settings.ocrSettings.simpleTex.tokenSecretId || "")
-					.onChange(async (v) => {
+					.onChange(observe(async (v) => {
 						plugin.settings.ocrSettings.simpleTex.tokenSecretId = v;
 						await plugin.saveSettings();
-					});
+					}));
 				text.inputEl.type = "password";
 			});
 		}
@@ -241,26 +235,18 @@ export function renderOCRSettingsSection(
 			text: t("SETTING_OCR_PIX2TEX_SETTINGS"),
 			cls: "setting-item-heading"
 		});
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_PL_URL",
-		"SETTING_OCR_PL_URL_DESC",
-		{ type: "text", placeholder: t("PLACEHOLDER_PIX2TEX_URL") },
-		() => plugin.settings.ocrSettings.pix2tex.url,
-		async (v) => {
-			plugin.settings.ocrSettings.pix2tex.url = v;
-			await plugin.saveSettings();
-		}
-	);
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_USERNAME",
-		"SETTING_OCR_USERNAME_DESC",
-		{ type: "text" },
-		() => plugin.settings.ocrSettings.pix2tex.username,
-		async (value) => {
-			plugin.settings.ocrSettings.pix2tex.username = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_PL_URL",
+		desc: "SETTING_OCR_PL_URL_DESC",
+		control: { type: "text", placeholder: t("PLACEHOLDER_PIX2TEX_URL") },
+		path: "ocrSettings.pix2tex.url"
+	});
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_USERNAME",
+		desc: "SETTING_OCR_USERNAME_DESC",
+		control: { type: "text" },
+		path: "ocrSettings.pix2tex.username"
+	});
 	rows(settingsContentWrapper).custom(
 		"SETTING_OCR_PASSWORD",
 		"SETTING_OCR_PASSWORD_DESC",
@@ -268,10 +254,10 @@ export function renderOCRSettingsSection(
 			if (hasSecretStorage && SecretComponent) {
 				const component = new SecretComponent(plugin.app, pix2texPasswordSetting.controlEl);
 				component.setValue(plugin.settings.ocrSettings.pix2tex.passwordSecretId || "");
-				component.onChange(async (id: string) => {
+				component.onChange(observe(async (id: string) => {
 					plugin.settings.ocrSettings.pix2tex.passwordSecretId = id;
 					await plugin.saveSettings();
-				});
+				}));
 			}
 		}
 	);
@@ -284,26 +270,18 @@ export function renderOCRSettingsSection(
 			text: t("SETTING_OCR_TEXIFY_SETTINGS"),
 			cls: "setting-item-heading"
 		});
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_TEXIFY_URL",
-		"SETTING_OCR_PL_URL_DESC",
-		{ type: "text", placeholder: t("PLACEHOLDER_TEXIFY_URL") },
-		() => plugin.settings.ocrSettings.texify.url,
-		async (v) => {
-			plugin.settings.ocrSettings.texify.url = v;
-			await plugin.saveSettings();
-		}
-	);
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_USERNAME",
-		"SETTING_OCR_USERNAME_DESC",
-		{ type: "text" },
-		() => plugin.settings.ocrSettings.texify.username,
-		async (value) => {
-			plugin.settings.ocrSettings.texify.username = value;
-			await plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_TEXIFY_URL",
+		desc: "SETTING_OCR_PL_URL_DESC",
+		control: { type: "text", placeholder: t("PLACEHOLDER_TEXIFY_URL") },
+		path: "ocrSettings.texify.url"
+	});
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_USERNAME",
+		desc: "SETTING_OCR_USERNAME_DESC",
+		control: { type: "text" },
+		path: "ocrSettings.texify.username"
+	});
 	rows(settingsContentWrapper).custom(
 		"SETTING_OCR_PASSWORD",
 		"SETTING_OCR_PASSWORD_DESC",
@@ -311,10 +289,10 @@ export function renderOCRSettingsSection(
 			if (hasSecretStorage && SecretComponent) {
 				const component = new SecretComponent(plugin.app, texifyPasswordSetting.controlEl);
 				component.setValue(plugin.settings.ocrSettings.texify.passwordSecretId || "");
-				component.onChange(async (id: string) => {
+				component.onChange(observe(async (id: string) => {
 					plugin.settings.ocrSettings.texify.passwordSecretId = id;
 					await plugin.saveSettings();
-				});
+				}));
 			}
 		}
 	);
@@ -329,57 +307,45 @@ export function renderOCRSettingsSection(
 		});
 
 	// Provider Type Setting
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_LLM_PROVIDER_TYPE",
-		"SETTING_OCR_LLM_PROVIDER_TYPE_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_LLM_PROVIDER_TYPE",
+		desc: "SETTING_OCR_LLM_PROVIDER_TYPE_DESC",
+		control: {
 			type: "dropdown",
 			options: { openai: t("SETTING_OCR_LLM_PROVIDER_OPENAI"), ollama: t("SETTING_OCR_LLM_PROVIDER_OLLAMA") }
 		},
-		() => plugin.settings.ocrSettings.aiModel.providerType || "openai",
-		async (rawValue) => {
-			const value = rawValue as "openai" | "ollama";
-			plugin.settings.ocrSettings.aiModel.providerType = value;
-			await plugin.saveSettings();
-			refreshDisplay(); // Re-render to update placeholders
-		}
-	);
+		path: "ocrSettings.aiModel.providerType",
+		fromStorage: value => value || "openai",
+		refresh: refreshDisplay
+	});
 
 	const isOllama = plugin.settings.ocrSettings.aiModel.providerType === "ollama";
 
 	// Endpoint Setting
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_LLM_ENDPOINT",
-		"SETTING_OCR_LLM_ENDPOINT_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_LLM_ENDPOINT",
+		desc: "SETTING_OCR_LLM_ENDPOINT_DESC",
+		control: {
 			type: "text",
 			placeholder: isOllama
 				? t("SETTING_OCR_LLM_ENDPOINT_PLACEHOLDER_OLLAMA")
 				: t("SETTING_OCR_LLM_ENDPOINT_PLACEHOLDER_OPENAI")
 		},
-		() => plugin.settings.ocrSettings.aiModel.endpoint,
-		async (v) => {
-			plugin.settings.ocrSettings.aiModel.endpoint = v;
-			await plugin.saveSettings();
-		}
-	);
+		path: "ocrSettings.aiModel.endpoint"
+	});
 
 	// Model Setting
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_LLM_MODEL",
-		"SETTING_OCR_LLM_MODEL_DESC",
-		{
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_LLM_MODEL",
+		desc: "SETTING_OCR_LLM_MODEL_DESC",
+		control: {
 			type: "text",
 			placeholder: isOllama
 				? t("SETTING_OCR_LLM_MODEL_PLACEHOLDER_OLLAMA")
 				: t("SETTING_OCR_LLM_MODEL_PLACEHOLDER_OPENAI")
 		},
-		() => plugin.settings.ocrSettings.aiModel.model,
-		async (v) => {
-			plugin.settings.ocrSettings.aiModel.model = v;
-			await plugin.saveSettings();
-		}
-	);
+		path: "ocrSettings.aiModel.model"
+	});
 
 	const apiKeySecretId = plugin.settings.ocrSettings.aiModel.apiKeySecretId;
 	rows(settingsContentWrapper).custom("SETTING_OCR_LLM_KEY", "SETTING_OCR_LLM_KEY_DESC", (matchSetting) => {
@@ -393,10 +359,10 @@ export function renderOCRSettingsSection(
 			try {
 				const sc = new SecretComponent(plugin.app, matchSetting.controlEl);
 				sc.setValue(plugin.settings.ocrSettings.aiModel.apiKeySecretId || "");
-				sc.onChange(async (id: string) => {
+				sc.onChange(observe(async (id: string) => {
 					plugin.settings.ocrSettings.aiModel.apiKeySecretId = id;
 					await plugin.saveSettings();
-				});
+				}));
 			} catch (e) {
 				console.error("Failed to initialize SecretComponent for LLM Key", e);
 			}
@@ -404,28 +370,24 @@ export function renderOCRSettingsSection(
 			matchSetting.addText((text) => {
 				text.setPlaceholder(t("SETTING_OCR_LLM_KEY"))
 					.setValue(plugin.settings.ocrSettings.aiModel.apiKeySecretId || "")
-					.onChange(async (v) => {
+					.onChange(observe(async (v) => {
 						plugin.settings.ocrSettings.aiModel.apiKeySecretId = v;
 						await plugin.saveSettings();
-					});
+					}));
 				text.inputEl.type = "password";
 			});
 		}
 	});
 
-	rows(settingsContentWrapper).field(
-		"SETTING_OCR_LLM_MAX_TOKENS",
-		"SETTING_OCR_LLM_MAX_TOKENS_DESC",
-		{ type: "text", placeholder: t("PLACEHOLDER_MAX_TOKENS") },
-		() => String(plugin.settings.ocrSettings.aiModel.maxTokens),
-		async (value) => {
-			const num = parseInt(value);
-			if (!isNaN(num) && num > 0) {
-				plugin.settings.ocrSettings.aiModel.maxTokens = num;
-				await plugin.saveSettings();
-			}
-		}
-	);
+	fieldsFor(rows(settingsContentWrapper), settingsOf(plugin)).field({
+		name: "SETTING_OCR_LLM_MAX_TOKENS",
+		desc: "SETTING_OCR_LLM_MAX_TOKENS_DESC",
+		control: { type: "text", placeholder: t("PLACEHOLDER_MAX_TOKENS") },
+		path: "ocrSettings.aiModel.maxTokens",
+		fromStorage: String,
+		toStorage: value => parseInt(value),
+		validate: value => parseInt(value) > 0
+	});
 
 	// Prompts
 	if ("field" in settingsContentWrapper)
@@ -438,10 +400,10 @@ export function renderOCRSettingsSection(
 
 	rows(settingsContentWrapper).custom("SETTING_OCR_PROMPTS_LATEX", "SETTING_OCR_PROMPTS_LATEX_DESC", (row) => {
 		row.addTextArea((text) => {
-			text.setValue(plugin.settings.ocrSettings.aiModel.prompts.latex).onChange(async (v) => {
+			text.setValue(plugin.settings.ocrSettings.aiModel.prompts.latex).onChange(observe(async (v) => {
 				plugin.settings.ocrSettings.aiModel.prompts.latex = v;
 				await plugin.saveSettings();
-			});
+			}));
 			text.inputEl.style.width = "100%";
 			text.inputEl.rows = 3;
 		});
@@ -452,10 +414,10 @@ export function renderOCRSettingsSection(
 		"SETTING_OCR_PROMPTS_MARKDOWN_DESC",
 		(row) => {
 			row.addTextArea((text) => {
-				text.setValue(plugin.settings.ocrSettings.aiModel.prompts.markdown).onChange(async (v) => {
+				text.setValue(plugin.settings.ocrSettings.aiModel.prompts.markdown).onChange(observe(async (v) => {
 					plugin.settings.ocrSettings.aiModel.prompts.markdown = v;
 					await plugin.saveSettings();
-				});
+				}));
 				text.inputEl.style.width = "100%";
 				text.inputEl.rows = 3;
 			});

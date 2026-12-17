@@ -1,7 +1,7 @@
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import type ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
-import type { ExcalidrawEmbedMode } from "../../settings/types";
 
 export function renderExcalidrawSettingsSection(
 	contentEl: Target,
@@ -24,33 +24,24 @@ export function renderExcalidrawSettingsSection(
 			])
 		);
 	});
-	rows(contentEl).field(
-		"SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION",
-		"SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION_DESC",
-		{ type: "toggle" },
-		() => plugin.settings.drawing.excalidraw.manageCreatedFileLocation,
-		async (value) => {
-			plugin.settings.drawing.excalidraw.manageCreatedFileLocation = value;
-			await plugin.saveSettings();
-		}
-	);
-	rows(contentEl).field(
-		"SETTING_EXCALIDRAW_EMBED_MODE",
-		"SETTING_EXCALIDRAW_EMBED_MODE_DESC",
-		{
+	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+		name: "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION",
+		desc: "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION_DESC",
+		control: { type: "toggle" },
+		path: "drawing.excalidraw.manageCreatedFileLocation"
+	});
+	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+		name: "SETTING_EXCALIDRAW_EMBED_MODE",
+		desc: "SETTING_EXCALIDRAW_EMBED_MODE_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				source: t("SETTING_EXCALIDRAW_EMBED_SOURCE"),
 				"auto-export-preview": t("SETTING_EXCALIDRAW_EMBED_PREVIEW")
 			}
 		},
-		() => plugin.settings.drawing.excalidraw.embedMode,
-		async (value) => {
-			plugin.settings.drawing.excalidraw.embedMode =
-				value === "auto-export-preview" ? "auto-export-preview" : ("source" as ExcalidrawEmbedMode);
-			await plugin.saveSettings();
-		}
-	);
+		path: "drawing.excalidraw.embedMode"
+	});
 	if ("field" in contentEl) contentEl.custom("SETTING_EXCALIDRAW_OWNERSHIP_NOTICE", undefined, () => {});
 	else
 		contentEl.createDiv({

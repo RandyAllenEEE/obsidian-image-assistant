@@ -1,6 +1,5 @@
-import type { App, Plugin } from "obsidian";
 import { reportApplyError } from "./utils/settings/lifecycle";
-import { PluginSettingTab, Setting } from "obsidian";
+import { type App, type Plugin, PluginSettingTab, Setting } from "obsidian";
 
 // The runtime checks below keep older Obsidian versions on the existing display() path.
 export type Control =
@@ -21,7 +20,7 @@ type Field = {
 type Group = { type: "group"; id: string; heading?: string; cls?: string; items: Field[] };
 type Page = { type: "page"; id: string; name: string; items: Item[] };
 type Item = Field | Group | Page;
-type Binding = { read: () => unknown; write: (value: unknown) => unknown };
+type Binding = { path?: string; read: () => unknown; write: (value: unknown) => void | Promise<void> };
 type Words = (key: string) => string;
 export type Value<C> = C extends { type: "toggle" }
 	? boolean
@@ -60,13 +59,14 @@ export class Fields {
 		desc: string | undefined,
 		control: C,
 		read: () => Value<C>,
-		write: (value: Value<C>) => unknown,
+		write: (value: Value<C>) => void | Promise<void>,
 		aliases?: string[],
-		visible?: () => boolean
+		visible?: () => boolean,
+		path?: string
 	): void {
 		const label = this.label(key, desc, aliases);
 		const id = label.id;
-		this.tree.bind(id, { read, write: (value) => write(value as Value<C>) });
+		this.tree.bind(id, { path, read, write: (value) => write(value as Value<C>) });
 		this.items.push({ ...label, control: { ...control, key: id }, visible, searchable: visible });
 	}
 
@@ -115,10 +115,12 @@ export class SettingsTree {
 }
 
 export abstract class SearchableTab extends PluginSettingTab {
-	private readonly writer?: { flush(): Promise<void> };
+	private readonly writer?: { flush(): Promise<void>; isClosed(): boolean };
 	constructor(app: App, owner: Plugin) {
-	  super(app, owner);
-	  this.writer = (owner as Plugin & { settingsWriter?: { flush(): Promise<void> } }).settingsWriter;
+		super(app, owner);
+		this.writer = (
+			owner as Plugin & { settingsWriter?: { flush(): Promise<void>; isClosed(): boolean } }
+		).settingsWriter;
 	}
 	private tree?: SettingsTree;
 
@@ -152,7 +154,7 @@ export abstract class SearchableTab extends PluginSettingTab {
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		const binding = this.tree?.bindings.get(key);
-		if (!binding || Object.is(binding.read(), value)) return;
+		if (this.writer?.isClosed() || !binding || Object.is(binding.read(), value)) return;
 		try {
 			await binding.write(value);
 		} catch (error) {

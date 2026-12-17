@@ -1,8 +1,8 @@
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { Notice, Setting, setIcon } from "obsidian";
 import ImageConverterPlugin from "../../main";
-import { AvifEncoder, EnlargeReduce, LocalExternalToolSettings, OutputFormat, ResizeMode } from "../types";
-import { ResizeDimension, ResizeScaleMode, ResizeUnits } from "../NonDestructiveResizeSettings";
+import { AvifEncoder, EnlargeReduce, LocalExternalToolSettings, ResizeMode } from "../types";
 import { t } from "../../lang/helpers";
 import { AVIF_ENCODER_CONFIGS, ImageProcessor } from "../../local/ImageProcessor";
 import { findFfmpegExecutablePath, normalizeExecutablePath } from "../../utils/ffmpegPath";
@@ -116,10 +116,9 @@ function renderTabs(container: HTMLElement, context: RenderContext): void {
 export function renderFolder(container: Target, context: RenderContext): void {
 	const destination = context.plugin.settings.localProcessing.destination;
 
-	rows(container).field(
-		"TAB_FOLDER",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "TAB_FOLDER",
+		control: {
 			type: "dropdown",
 			options: {
 				DEFAULT: t("OPTION_FOLDER_DEFAULT"),
@@ -129,13 +128,9 @@ export function renderFolder(container: Target, context: RenderContext): void {
 				CUSTOM: t("OPTION_FOLDER_CUSTOM")
 			}
 		},
-		() => destination.type,
-		async (value) => {
-			destination.type = value as any;
-			await context.plugin.saveSettings();
-			context.refreshDisplay();
-		}
-	);
+		path: "localProcessing.destination.type",
+		refresh: () => context.refreshDisplay()
+	});
 
 	if (destination.type === "SUBFOLDER") {
 		rows(container).custom("MODAL_LABEL_SUBFOLDER_TEMPLATE", undefined, (setting) => {
@@ -188,10 +183,9 @@ export function renderFilename(container: Target, context: RenderContext): void 
 		});
 	});
 
-	rows(container).field(
-		"LABEL_CONFLICT_RESOLUTION",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "LABEL_CONFLICT_RESOLUTION",
+		control: {
 			type: "dropdown",
 			options: {
 				increment: t("OPTION_INCREMENT"),
@@ -200,12 +194,8 @@ export function renderFilename(container: Target, context: RenderContext): void 
 				overwrite: t("OPTION_OVERWRITE")
 			}
 		},
-		() => filename.conflictResolution,
-		async (value) => {
-			filename.conflictResolution = value as any;
-			await context.plugin.saveSettings();
-		}
-	);
+		path: "localProcessing.filename.conflictResolution"
+	});
 }
 
 function addVariablesButton(setting: Setting, context: RenderContext): void {
@@ -223,10 +213,9 @@ export function renderConversion(container: Target, context: RenderContext): voi
 	const conversion = context.plugin.settings.localProcessing.conversion;
 	const tools = context.plugin.settings.localProcessing.externalTools;
 
-	rows(container).field(
-		"LABEL_OUTPUT_FORMAT",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "LABEL_OUTPUT_FORMAT",
+		control: {
 			type: "dropdown",
 			options: {
 				WEBP: t("SETTING_FORMAT_WEBP"),
@@ -238,74 +227,46 @@ export function renderConversion(container: Target, context: RenderContext): voi
 				AVIF: t("SETTING_FORMAT_AVIF")
 			}
 		},
-		() => conversion.outputFormat,
-		async (value) => {
-			conversion.outputFormat = value as OutputFormat;
-			await context.plugin.saveSettings();
-			context.refreshDisplay();
-		}
-	);
+		path: "localProcessing.conversion.outputFormat",
+		refresh: () => context.refreshDisplay()
+	});
 
 	if (["WEBP", "JPEG", "ORIGINAL"].includes(conversion.outputFormat)) {
-		rows(container).field(
-			"LABEL_QUALITY",
-			undefined,
-			{ type: "slider", min: 1, max: 100, step: 1 },
-			() => conversion.quality,
-			async (value) => {
-				conversion.quality = value;
-				await context.plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "LABEL_QUALITY",
+			control: { type: "slider", min: 1, max: 100, step: 1 },
+			path: "localProcessing.conversion.quality"
+		});
 	}
 
 	if (conversion.outputFormat === "PNG") {
-		rows(container).field(
-			"MODAL_COLOR_DEPTH",
-			undefined,
-			{ type: "slider", min: 0, max: 1, step: 0.1 },
-			() => conversion.colorDepth,
-			async (value) => {
-				conversion.colorDepth = value;
-				await context.plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "MODAL_COLOR_DEPTH",
+			control: { type: "slider", min: 0, max: 1, step: 0.1 },
+			path: "localProcessing.conversion.colorDepth"
+		});
 	}
 
 	if (["PNGQUANT", "AVIF"].includes(conversion.outputFormat)) {
-		rows(container).field(
-			"SETTING_USE_DIRECT_VAULT_PATH",
-			"SETTING_USE_DIRECT_VAULT_PATH_DESC",
-			{ type: "toggle" },
-			() => tools.useSystemPathForBinary,
-			async (value) => {
-				tools.useSystemPathForBinary = value;
-				await context.plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "SETTING_USE_DIRECT_VAULT_PATH",
+			desc: "SETTING_USE_DIRECT_VAULT_PATH_DESC",
+			control: { type: "toggle" },
+			path: "localProcessing.externalTools.useSystemPathForBinary"
+		});
 	}
 
 	if (conversion.outputFormat === "PNGQUANT") {
-		rows(container).field(
-			"MODAL_PNGQUANT_PATH",
-			undefined,
-			{ type: "text" },
-			() => tools.pngquantExecutablePath,
-			async (value) => {
-				tools.pngquantExecutablePath = value;
-				await context.plugin.saveSettings();
-			}
-		);
-		rows(container).field(
-			"MODAL_PNGQUANT_QUALITY",
-			undefined,
-			{ type: "text" },
-			() => tools.pngquantQuality,
-			async (value) => {
-				tools.pngquantQuality = value;
-				await context.plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "MODAL_PNGQUANT_PATH",
+			control: { type: "text" },
+			path: "localProcessing.externalTools.pngquantExecutablePath"
+		});
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "MODAL_PNGQUANT_QUALITY",
+			control: { type: "text" },
+			path: "localProcessing.externalTools.pngquantQuality"
+		});
 	}
 
 	if (conversion.outputFormat === "AVIF") {
@@ -429,16 +390,13 @@ export function renderConversion(container: Target, context: RenderContext): voi
 		});
 	});
 
-	rows(container).field(
-		"LABEL_MINIMUM_SAVINGS",
-		undefined,
-		{ type: "text" },
-		() => String(conversion.minimumCompressionSavingsInKB),
-		async (value) => {
-			conversion.minimumCompressionSavingsInKB = parseInt(value, 10) || 0;
-			await context.plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "LABEL_MINIMUM_SAVINGS",
+		control: { type: "text" },
+		path: "localProcessing.conversion.minimumCompressionSavingsInKB",
+		fromStorage: String,
+		toStorage: value => parseInt(value, 10) || 0
+	});
 }
 
 function renderResizeFields(
@@ -453,10 +411,9 @@ function renderResizeFields(
 	},
 	context: RenderContext
 ): void {
-	rows(container).field(
-		"SETTING_RESIZE_MODE",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "SETTING_RESIZE_MODE",
+		control: {
 			type: "dropdown",
 			options: {
 				None: t("SETTING_RESIZE_NONE"),
@@ -468,13 +425,9 @@ function renderResizeFields(
 				Height: t("SETTING_RESIZE_HEIGHT")
 			}
 		},
-		() => conversion.resizeMode,
-		async (value) => {
-			conversion.resizeMode = value as ResizeMode;
-			await context.plugin.saveSettings();
-			context.refreshDisplay();
-		}
-	);
+		path: "localProcessing.conversion.resizeMode",
+		refresh: () => context.refreshDisplay()
+	});
 
 	if (["Fit", "Fill", "Width"].includes(conversion.resizeMode)) {
 		addNumberSetting(
@@ -510,10 +463,9 @@ function renderResizeFields(
 		);
 	}
 
-	rows(container).field(
-		"MODAL_ENLARGE_REDUCE",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "MODAL_ENLARGE_REDUCE",
+		control: {
 			type: "dropdown",
 			options: {
 				Always: t("OPTION_ALWAYS"),
@@ -522,43 +474,28 @@ function renderResizeFields(
 				Auto: t("OPTION_AUTO")
 			}
 		},
-		() => conversion.enlargeOrReduce,
-		async (value) => {
-			conversion.enlargeOrReduce = value as EnlargeReduce;
-			await context.plugin.saveSettings();
-		}
-	);
+		path: "localProcessing.conversion.enlargeOrReduce"
+	});
 
-	rows(container).field(
-		"MODAL_LABEL_ALLOW_LARGER",
-		undefined,
-		{ type: "toggle" },
-		() => conversion.allowLargerFiles,
-		async (value) => {
-			conversion.allowLargerFiles = value;
-			await context.plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "MODAL_LABEL_ALLOW_LARGER",
+		control: { type: "toggle" },
+		path: "localProcessing.conversion.allowLargerFiles"
+	});
 }
 
 export function renderLink(container: Target, context: RenderContext): void {
 	const link = context.plugin.settings.localProcessing.link;
 
-	rows(container).field(
-		"TAB_LINK_FORMAT",
-		undefined,
-		{ type: "dropdown", options: { wikilink: t("OPTION_WIKILINK"), markdown: t("OPTION_MARKDOWN") } },
-		() => link.linkFormat,
-		async (value) => {
-			link.linkFormat = value as any;
-			await context.plugin.saveSettings();
-		}
-	);
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "TAB_LINK_FORMAT",
+		control: { type: "dropdown", options: { wikilink: t("OPTION_WIKILINK"), markdown: t("OPTION_MARKDOWN") } },
+		path: "localProcessing.link.linkFormat"
+	});
 
-	rows(container).field(
-		"LABEL_PATH_FORMAT",
-		undefined,
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "LABEL_PATH_FORMAT",
+		control: {
 			type: "dropdown",
 			options: {
 				shortest: t("OPTION_PATH_SHORTEST"),
@@ -566,25 +503,17 @@ export function renderLink(container: Target, context: RenderContext): void {
 				absolute: t("OPTION_ABSOLUTE")
 			}
 		},
-		() => link.pathFormat,
-		async (value) => {
-			link.pathFormat = value as any;
-			await context.plugin.saveSettings();
-			context.refreshDisplay();
-		}
-	);
+		path: "localProcessing.link.pathFormat",
+		refresh: () => context.refreshDisplay()
+	});
 
 	if (link.pathFormat === "relative") {
-		rows(container).field(
-			"LABEL_PREPEND_CURRENT_DIR",
-			"LABEL_PREPEND_CURRENT_DIR_DESC",
-			{ type: "toggle" },
-			() => link.prependCurrentDir,
-			async (value) => {
-				link.prependCurrentDir = value;
-				await context.plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "LABEL_PREPEND_CURRENT_DIR",
+			desc: "LABEL_PREPEND_CURRENT_DIR_DESC",
+			control: { type: "toggle" },
+			path: "localProcessing.link.prependCurrentDir"
+		});
 	}
 }
 
@@ -592,10 +521,10 @@ export function renderEmbedResize(container: Target, context: RenderContext): vo
 	const resize = context.plugin.settings.localProcessing.embedResize;
 	const hasConfigurableSize = !["none", "original-width", "original-height"].includes(resize.resizeDimension);
 
-	rows(container).field(
-		"SETTING_EMBED_SIZE",
-		"SETTING_EMBED_SIZE_DESC",
-		{
+	fieldsFor(rows(container), settingsOf(context.plugin)).field({
+		name: "SETTING_EMBED_SIZE",
+		desc: "SETTING_EMBED_SIZE_DESC",
+		control: {
 			type: "dropdown",
 			options: {
 				none: t("SETTING_RESIZE_DIM_NONE"),
@@ -609,26 +538,18 @@ export function renderEmbedResize(container: Target, context: RenderContext): vo
 				"editor-max-width": t("SETTING_RESIZE_DIM_EDITOR_MAX")
 			}
 		},
-		() => resize.resizeDimension,
-		async (value) => {
-			resize.resizeDimension = value as ResizeDimension;
-			await context.plugin.saveSettings();
-			context.refreshDisplay();
-		}
-	);
+		path: "localProcessing.embedResize.resizeDimension",
+		refresh: () => context.refreshDisplay()
+	});
 
 	if (hasConfigurableSize) {
-		rows(container).field(
-			"LABEL_RESIZE_UNITS",
-			"LABEL_RESIZE_UNITS_DESC",
-			{ type: "dropdown", options: { pixels: t("OPTION_PIXELS"), percentage: t("OPTION_PERCENTAGE") } },
-			() => resize.resizeUnits,
-			async (value) => {
-				resize.resizeUnits = value as ResizeUnits;
-				await context.plugin.saveSettings();
-				context.refreshDisplay();
-			}
-		);
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "LABEL_RESIZE_UNITS",
+			desc: "LABEL_RESIZE_UNITS_DESC",
+			control: { type: "dropdown", options: { pixels: t("OPTION_PIXELS"), percentage: t("OPTION_PERCENTAGE") } },
+			path: "localProcessing.embedResize.resizeUnits",
+			refresh: () => context.refreshDisplay()
+		});
 	}
 
 	const unitSuffix = resize.resizeUnits === "percentage" ? "%" : "px";
@@ -694,19 +615,14 @@ export function renderEmbedResize(container: Target, context: RenderContext): vo
 	}
 
 	if (hasConfigurableSize) {
-		rows(container).field(
-			"MODAL_LABEL_SCALE_MODE",
-			undefined,
-			{
+		fieldsFor(rows(container), settingsOf(context.plugin)).field({
+			name: "MODAL_LABEL_SCALE_MODE",
+			control: {
 				type: "dropdown",
 				options: { auto: t("OPTION_AUTO"), reduce: t("OPTION_REDUCE"), enlarge: t("OPTION_ENLARGE") }
 			},
-			() => resize.resizeScaleMode,
-			async (value) => {
-				resize.resizeScaleMode = value as ResizeScaleMode;
-				await context.plugin.saveSettings();
-			}
-		);
+			path: "localProcessing.embedResize.resizeScaleMode"
+		});
 	}
 }
 

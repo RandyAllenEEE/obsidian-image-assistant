@@ -1,3 +1,5 @@
+import { observe } from "../../utils/settings/lifecycle";
+import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import { rows, type Target } from "../../setting-rows";
 import { createSettingsList } from "../settings-list";
 import { Notice, Setting, setIcon } from "obsidian";
@@ -89,28 +91,19 @@ export function renderCloudSettingsSection(
 		};
 	}
 	if (plugin.settings.pasteHandling.mode !== "disabled") {
-		rows(contentWrapper).field(
-			"SETTING_PASTE_CURSOR_LOC",
-			"SETTING_PASTE_CURSOR_LOC_DESC",
-			{ type: "dropdown", options: { front: t("SETTING_CURSOR_FRONT"), back: t("SETTING_CURSOR_BACK") } },
-			() => plugin.settings.pasteHandling.cursorLocation,
-			async (rawValue) => {
-				const value = rawValue as "front" | "back";
-				plugin.settings.pasteHandling.cursorLocation = value;
-				await plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(contentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_PASTE_CURSOR_LOC",
+			desc: "SETTING_PASTE_CURSOR_LOC_DESC",
+			control: { type: "dropdown", options: { front: t("SETTING_CURSOR_FRONT"), back: t("SETTING_CURSOR_BACK") } },
+			path: "pasteHandling.cursorLocation"
+		});
 
-		rows(contentWrapper).field(
-			"SETTING_NEVER_PROCESS",
-			"SETTING_NEVER_PROCESS_DESC",
-			{ type: "text" },
-			() => plugin.settings.pasteHandling.neverProcessFilenames,
-			async (value) => {
-				plugin.settings.pasteHandling.neverProcessFilenames = value;
-				await plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(contentWrapper), settingsOf(plugin)).field({
+			name: "SETTING_NEVER_PROCESS",
+			desc: "SETTING_NEVER_PROCESS_DESC",
+			control: { type: "text" },
+			path: "pasteHandling.neverProcessFilenames"
+		});
 	}
 
 	// --- Cloud Upload Settings (only show when cloud mode is selected) ---
@@ -134,10 +127,10 @@ export function renderCloudSettingsSection(
 		);
 
 		// Uploader Type
-		rows(cloudSettingsContainer).field(
-			"SETTING_UPLOADER_NAME",
-			"SETTING_UPLOADER_DESC",
-			{
+		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			name: "SETTING_UPLOADER_NAME",
+			desc: "SETTING_UPLOADER_DESC",
+			control: {
 				type: "dropdown",
 				options: {
 					PicGo: t("SETTING_UPLOADER_PICGO"),
@@ -145,73 +138,52 @@ export function renderCloudSettingsSection(
 					PicList: t("SETTING_UPLOADER_PICLIST")
 				}
 			},
-			() => plugin.settings.pasteHandling.cloud.uploader,
-			async (value: string) => {
-				plugin.settings.pasteHandling.cloud.uploader = value;
-				await plugin.saveSettings();
-				refreshDisplay(); // Re-render to show/hide relevant settings
-			}
-		);
+			path: "pasteHandling.cloud.uploader",
+			refresh: refreshDisplay
+		});
 
 		// Show PicGo server settings for PicGo and PicList
 		if (
 			plugin.settings.pasteHandling.cloud.uploader === "PicGo" ||
 			plugin.settings.pasteHandling.cloud.uploader === "PicList"
 		) {
-			rows(cloudSettingsContainer).field(
-				"SETTING_UPLOAD_SERVER_NAME",
-				"SETTING_UPLOAD_SERVER_DESC",
-				{ type: "text", placeholder: t("PLACEHOLDER_UPLOAD_SERVER") },
-				() => plugin.settings.pasteHandling.cloud.uploadServer,
-				async (value) => {
-					plugin.settings.pasteHandling.cloud.uploadServer = value;
-					await plugin.saveSettings();
-				}
-			);
+			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+				name: "SETTING_UPLOAD_SERVER_NAME",
+				desc: "SETTING_UPLOAD_SERVER_DESC",
+				control: { type: "text", placeholder: t("PLACEHOLDER_UPLOAD_SERVER") },
+				path: "pasteHandling.cloud.uploadServer"
+			});
 
 			if (plugin.settings.pasteHandling.cloud.uploader === "PicList") {
-				rows(cloudSettingsContainer).field(
-					"SETTING_DELETE_SERVER_NAME",
-					"SETTING_DELETE_SERVER_DESC",
-					{ type: "text", placeholder: t("PLACEHOLDER_DELETE_SERVER") },
-					() => plugin.settings.pasteHandling.cloud.deleteServer,
-					async (value) => {
-						plugin.settings.pasteHandling.cloud.deleteServer = value;
-						await plugin.saveSettings();
-					}
-				);
+				fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+					name: "SETTING_DELETE_SERVER_NAME",
+					desc: "SETTING_DELETE_SERVER_DESC",
+					control: { type: "text", placeholder: t("PLACEHOLDER_DELETE_SERVER") },
+					path: "pasteHandling.cloud.deleteServer"
+				});
 			}
 		}
 
 		// Show PicGo-Core path for PicGo-Core
 		if (plugin.settings.pasteHandling.cloud.uploader === "PicGo-Core") {
-			rows(cloudSettingsContainer).field(
-				"SETTING_PICGO_CORE_PATH_NAME",
-				"SETTING_PICGO_CORE_PATH_DESC",
-				{ type: "text", placeholder: t("PLACEHOLDER_PICGO_CORE_PATH") },
-				() => plugin.settings.pasteHandling.cloud.picgoCorePath,
-				async (value) => {
-					plugin.settings.pasteHandling.cloud.picgoCorePath = value;
-					await plugin.saveSettings();
-				}
-			);
+			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+				name: "SETTING_PICGO_CORE_PATH_NAME",
+				desc: "SETTING_PICGO_CORE_PATH_DESC",
+				control: { type: "text", placeholder: t("PLACEHOLDER_PICGO_CORE_PATH") },
+				path: "pasteHandling.cloud.picgoCorePath"
+			});
 		}
 
 		// --- Cloud Link Format Setting ---
-		rows(cloudSettingsContainer).field(
-			"LABEL_CLOUD_LINK_FORMAT",
-			"DESC_CLOUD_LINK_FORMAT",
-			{
+		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			name: "LABEL_CLOUD_LINK_FORMAT",
+			desc: "DESC_CLOUD_LINK_FORMAT",
+			control: {
 				type: "dropdown",
 				options: { markdown: t("SETTING_CLOUD_LINK_MARKDOWN"), wikilink: t("SETTING_CLOUD_LINK_WIKILINK") }
 			},
-			() => plugin.settings.pasteHandling.cloud.cloudLinkFormat || "markdown",
-			async (rawValue) => {
-				const value = rawValue as "markdown" | "wikilink";
-				plugin.settings.pasteHandling.cloud.cloudLinkFormat = value;
-				await plugin.saveSettings();
-			}
-		);
+			path: "pasteHandling.cloud.cloudLinkFormat"
+		});
 
 		// Image Size Settings
 		rows(cloudSettingsContainer).custom(
@@ -223,11 +195,11 @@ export function renderCloudSettingsSection(
 						.addOption("settings", t("SETTING_IMG_SIZE_SETTINGS"))
 						.addOption("actual", t("SETTING_IMG_SIZE_ACTUAL"))
 						.setValue(plugin.settings.pasteHandling.cloud.imageSizeSource)
-						.onChange(async (value: "settings" | "actual") => {
+						.onChange(observe(async (value: "settings" | "actual") => {
 							plugin.settings.pasteHandling.cloud.imageSizeSource = value;
 							await plugin.saveSettings();
 							refreshDisplay(); // Refresh to show/hide width/height inputs
-						})
+						}))
 				);
 			}
 		);
@@ -287,29 +259,21 @@ export function renderCloudSettingsSection(
 			!plugin.settings.pasteHandling.cloud.remoteServerMode &&
 			plugin.settings.pasteHandling.cloud.workOnNetWork
 		) {
-			rows(cloudSettingsContainer).field(
-				"SETTING_NETWORK_BLACKLIST",
-				"SETTING_NETWORK_BLACKLIST_DESC",
-				{ type: "textarea", placeholder: t("PLACEHOLDER_NETWORK_BLACKLIST") },
-				() => plugin.settings.pasteHandling.cloud.newWorkBlackDomains,
-				async (value) => {
-					plugin.settings.pasteHandling.cloud.newWorkBlackDomains = value;
-					await plugin.saveSettings();
-				}
-			);
+			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+				name: "SETTING_NETWORK_BLACKLIST",
+				desc: "SETTING_NETWORK_BLACKLIST_DESC",
+				control: { type: "textarea", placeholder: t("PLACEHOLDER_NETWORK_BLACKLIST") },
+				path: "pasteHandling.cloud.newWorkBlackDomains"
+			});
 		}
 
 		// Apply Image Settings
-		rows(cloudSettingsContainer).field(
-			"SETTING_APPLY_IMAGE",
-			"SETTING_APPLY_IMAGE_DESC",
-			{ type: "toggle" },
-			() => plugin.settings.pasteHandling.cloud.applyImage,
-			async (value) => {
-				plugin.settings.pasteHandling.cloud.applyImage = value;
-				await plugin.saveSettings();
-			}
-		);
+		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			name: "SETTING_APPLY_IMAGE",
+			desc: "SETTING_APPLY_IMAGE_DESC",
+			control: { type: "toggle" },
+			path: "pasteHandling.cloud.applyImage"
+		});
 	}
 	return contentWrapper;
 }

@@ -2,7 +2,10 @@
 function batch() {
   let resolve!: () => void;
   let reject!: (reason: unknown) => void;
-  const promise = new Promise<void>((ok, fail) => { resolve = ok; reject = fail; });
+  const promise = new Promise<void>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
   return { promise, resolve, reject };
 }
 
@@ -15,25 +18,33 @@ export class SaveQueue<T> {
   private timer?: ReturnType<typeof setTimeout>;
   private failure?: Error;
   private closed = false;
+  private retryReported = false;
 
   constructor(
     private readonly snapshot: () => T,
     private readonly persist: (snapshot: T) => Promise<void>,
     private readonly report?: (retry: boolean) => void,
-    private readonly clone: (value: T) => T = value => JSON.parse(JSON.stringify(value)) as T
+    private readonly clone: (value: T) => T = (value) => JSON.parse(JSON.stringify(value)) as T
   ) {}
+
+  isClosed(): boolean {
+    return this.closed;
+  }
 
   hasPendingChanges(): boolean {
     return this.revision !== this.saved;
   }
 
   request(delay = 0): Promise<void> {
-    if (this.closed) return Promise.reject(new Error("Settings writer closed"));
+    if (this.closed) return Promise.reject(new SaveError());
     this.revision++;
     const next = this.pending ?? (this.pending = batch());
     this.cancelTimer();
     if (delay > 0) {
-      this.timer = setTimeout(() => { this.timer = undefined; this.start(); }, delay);
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.start();
+      }, delay);
     } else {
       this.start();
     }
@@ -50,7 +61,13 @@ export class SaveQueue<T> {
     }
     const last = this.pending ?? this.active;
     this.start();
-    return last!.promise;
+    if (!last) return Promise.resolve();
+    const target = this.revision;
+    return last.promise.catch((error) => {
+      // A close can arrive while the first attempt is still writing.
+      if (this.revision === target && (this.retried !== target || this.active)) return this.flush();
+      throw error;
+    });
   }
 
   stop(): Promise<void> {
@@ -75,11 +92,13 @@ export class SaveQueue<T> {
       await this.persist(this.clone(this.snapshot()));
       this.saved = revision;
       this.failure = undefined;
+      this.retryReported = false;
       current.resolve();
     } catch {
       // Never forward a raw filesystem exception containing paths or private input.
       const retry = this.retried === revision;
-      const notify = !this.failure || retry;
+      const notify = !this.failure || (retry && !this.retryReported);
+      if (retry) this.retryReported = true;
       this.failure = new SaveError();
       current.reject(this.failure);
       if (notify) this.report?.(retry);
@@ -91,5 +110,7 @@ export class SaveQueue<T> {
 }
 
 export class SaveError extends Error {
-  constructor() { super("Settings could not be saved"); }
+  constructor() {
+    super("Settings could not be saved");
+  }
 }
