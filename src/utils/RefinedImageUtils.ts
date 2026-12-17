@@ -74,6 +74,18 @@ export class RefinedImageUtils {
             if (!src) return { status: 'absent' };
 
             const sourceIndex = preparedIndex ?? this.getImageSourceIndex(editor);
+            // A replaced block maps every descendant to its opening offset.
+            // Resolve the block before considering any nearest-line matches.
+            const block = img.closest<HTMLElement>('.cm-table-widget, .admonition-parent');
+            if (block && block.closest('.markdown-source-view')) {
+                const offset = this.getEditorOffset(img, editor, block);
+                if (offset !== null) {
+                    const descriptor = this.matchRenderedBlock(img, src, block, offset, sourceIndex);
+                    return descriptor
+                        ? { status: 'resolved', match: this.toImageLinkMatch({ descriptor, score: 4 }, sourceIndex) }
+                        : { status: 'pending' };
+                }
+            }
             const directWidget = getDirectCodeMirrorBlockWidget(img);
             const editorOffset = this.getEditorOffset(img, editor, directWidget);
             if (editorOffset !== null) {
@@ -155,6 +167,30 @@ export class RefinedImageUtils {
         };
         SHARED_SOURCE_INDEX_CACHE.set(editor, index);
         return index;
+    }
+
+    private matchRenderedBlock(
+        img: HTMLImageElement, src: string, block: HTMLElement, offset: number, index: ImageSourceIndex
+    ): ImageSourceDescriptor | null {
+        const line = getLineForOffset(index.lineStarts, offset);
+        const cell = img.closest<HTMLTableCellElement>('td, th');
+        const row = cell?.closest('tr')?.rowIndex;
+        const matches = index.descriptors.filter(d => {
+            if ((d.admonitionLine ?? d.tableCell?.headerLine) !== line) return false;
+            if (cell && (d.tableCell?.column !== cell.cellIndex || d.tableCell.row !== row)) return false;
+            if (!cell && d.tableCell) return false;
+            return this.descriptorMatchesImageSource(d, src);
+        });
+        if (matches.length <= 1) return matches[0] ?? null;
+
+        // Repeated embeds have no individual editor offsets in a replacement.
+        // Use source order only within a complete group of identical targets.
+        if (!matches.every(d => d.normalizedTarget === matches[0].normalizedTarget)) return null;
+        const group = cell ? img.closest('.table-cell-wrapper') ?? cell : block;
+        const siblings = Array.from(group.querySelectorAll('.image-embed img')).filter(node =>
+            node.getAttribute('src') === src && node.closest('td, th') === cell
+            && !node.closest('.cm-image-reveal-tooltip, .image-embed .image-embed'));
+        return siblings.length === matches.length ? matches[siblings.indexOf(img)] ?? null : null;
     }
 
     private buildSourceCandidates(src: string, isNetwork: boolean): SourceCandidate[] {

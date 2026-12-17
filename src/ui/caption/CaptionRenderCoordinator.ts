@@ -27,17 +27,26 @@ export interface CaptionSectionBinding {
 export class CaptionRenderCoordinator {
     private readonly mediaLinks = new WeakMap<Element, ImageSourceDescriptor>();
     private readonly scanner = new CaptionSourceScanner();
+    private lastDocument?: { source: string; descriptors: ImageSourceDescriptor[] };
 
     constructor(private readonly app: App) { }
 
     createSectionBinding(
         sourceText: string | null | undefined,
         sourcePath: string,
-        sectionLineStart = 0
+        sectionLineStart = 0,
+        sectionLineEnd?: number
     ): CaptionSectionBinding | null {
         if (!sourceText) return null;
 
-        const descriptors = this.scanner.scan(sourceText).descriptors;
+        // getSectionInfo supplies the entire note and inclusive line bounds.
+        // A renderer supplying a fragment instead can pass just its base line.
+        if (this.lastDocument?.source !== sourceText) {
+            this.lastDocument = { source: sourceText, descriptors: this.scanner.scan(sourceText).descriptors };
+        }
+        const descriptors = sectionLineEnd === undefined
+            ? this.lastDocument.descriptors
+            : this.lastDocument.descriptors.filter(d => d.line >= sectionLineStart && d.line <= sectionLineEnd);
         if (descriptors.length === 0) return null;
 
         let trackedMedia: Element[] = [];
@@ -52,7 +61,7 @@ export class CaptionRenderCoordinator {
                 media,
                 descriptors,
                 sourcePath,
-                sectionLineStart
+                sectionLineEnd === undefined ? sectionLineStart : 0
             );
         };
 

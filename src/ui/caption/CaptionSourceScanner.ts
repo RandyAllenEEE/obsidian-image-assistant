@@ -1,5 +1,5 @@
 import {
-    getCaptionLinkDescriptors,
+    getImageSourceDescriptors,
     isMarkdownSourceContextIncluded,
     MarkdownSourceContextIndex,
     type ImageSourceDescriptor,
@@ -39,7 +39,7 @@ export class CaptionSourceScanner {
         const index = MarkdownSourceContextIndex.create(source);
         return {
             source,
-            descriptors: getCaptionLinkDescriptors(source),
+            descriptors: getImageSourceDescriptors(source, {}, index),
             lines: index.getLineStates(),
             scannedLineCount: index.getLineStates().length,
             fullScan: true
@@ -84,18 +84,25 @@ export class CaptionSourceScanner {
             ? rawEnd - 1
             : rawEnd;
         const newLineText = source.slice(line.from, contentEnd);
+        // A row, its header and its delimiter cannot be parsed in isolation.
+        if (line.table || previous.lines[line.line - 1]?.table
+            || previous.lines[line.line - 2]?.table
+            || previous.lines[line.line + 1]?.text.match(/^[\s>:|-]*\|[\s>:|-]*$/)
+            || /^[\s>:|-]*\|[\s>:|-]*$/.test(newLineText)) return null;
         if (hasStructuralMarkdown(line.text) || hasStructuralMarkdown(newLineText)) return null;
 
         const delta = source.length - previous.source.length;
         const newRangeEnd = newLineEnd < 0 ? source.length : newLineEnd + 1;
-        const localDescriptors = getCaptionLinkDescriptors(newLineText).map(descriptor => ({
+        const localDescriptors = getImageSourceDescriptors(newLineText).map(descriptor => ({
             ...descriptor,
             index: descriptor.index + line.from,
             end: descriptor.end + line.from,
             line: line.line,
             lineStart: line.from,
             lineEnd: contentEnd,
-            context: line.context
+            context: line.context,
+            ...(line.admonitionLine !== undefined
+                ? { admonitionLine: line.admonitionLine, layoutScope: 'semantic' as const } : {})
         }));
 
         const descriptors = previous.descriptors

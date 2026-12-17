@@ -440,6 +440,19 @@ describe('LivePreviewImageLayoutCoordinator', () => {
         expect(caption.style.getPropertyValue('--image-assistant-caption-offset')).toBe('200px');
         expect(caption.style.getPropertyValue('--image-assistant-caption-rendered-width')).toBe('200px');
         expect(observers.resize[0].observe).not.toHaveBeenCalledWith(caption);
+
+        // A cell editor starts its own ordinal sequence at zero. Its first
+        // image may share a key with a different-width image in the main editor.
+        const table = root.appendChild(document.createElement('div'));
+        table.className = 'cm-table-widget';
+        const cellCaption = createCaption(table, 'late-caption');
+        observers.mutation[0].callback(
+            [mutationRecord([table])],
+            observers.mutation[0] as unknown as MutationObserver
+        );
+        frames.flush();
+        expect(cellCaption.hasAttribute('data-image-assistant-caption-positioned')).toBe(false);
+        expect(caption.style.getPropertyValue('--image-assistant-caption-rendered-width')).toBe('200px');
         coordinator.destroy();
     });
 

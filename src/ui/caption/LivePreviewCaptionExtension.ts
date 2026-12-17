@@ -35,6 +35,8 @@ import {
 
 export const refreshLivePreviewCaptionsEffect = StateEffect.define<void>();
 export const setLivePreviewCaptionModeEffect = StateEffect.define<boolean | null>();
+const setRevealedEnds = StateEffect.define<ReadonlySet<number>>();
+const SOURCE_MARKERS = '.cm-image-marker, .cm-formatting-embed.cm-formatting-link-start';
 
 export interface CaptionDecorationState {
     decorations: DecorationSet;
@@ -129,6 +131,43 @@ export function createLivePreviewCaptionExtension(plugin: ImageConverterPlugin) 
     const resolver = new CaptionResolver();
     const scanner = new CaptionSourceScanner();
     const renderPolicy = new CaptionRenderPolicy();
+    const revealedEnds = StateField.define<ReadonlySet<number>>({
+        create: () => new Set(),
+        update(ends, tr) {
+            for (const effect of tr.effects) {
+                if (effect.is(setRevealedEnds)) return effect.value;
+            }
+            if (!ends.size || !tr.docChanged) return ends;
+            return new Set(Array.from(ends, end => tr.changes.mapPos(end, 1)));
+        }
+    });
+    const pending = new WeakSet<EditorView>();
+
+    // Obsidian may keep a floating image preview while its Markdown is being
+    // edited. The opening token in this editor is the source of truth, even
+    // when the selection did not change or a second editor lives inside a cell.
+    function syncReveals(view: EditorView, field: StateField<CaptionDecorationState>): void {
+        const current = view.state.field(field);
+        if (!current.livePreview || !current.decorations.size || pending.has(view)) return;
+        if (!view.state.field(revealedEnds).size && !view.contentDOM.querySelector(SOURCE_MARKERS)) return;
+        pending.add(view);
+        scheduleAfterEditorMeasure(view, () => {
+            pending.delete(view);
+            if (!view.dom.isConnected) return;
+            const state = view.state.field(field, false);
+            if (!state?.livePreview || !state.decorations.size) return;
+            const next = new Set<number>();
+            for (const marker of view.contentDOM.querySelectorAll(SOURCE_MARKERS)) {
+                if (marker.closest('.cm-content') !== view.contentDOM) continue;
+                const start = view.posAtDOM(marker);
+                const link = state.scan.descriptors.find(d => d.index === start);
+                if (link) next.add(link.end);
+            }
+            const previous = view.state.field(revealedEnds);
+            if (previous.size === next.size && [...next].every(end => previous.has(end))) return;
+            view.dispatch({ effects: setRevealedEnds.of(next) });
+        });
+    }
     const getImageAlignmentSettings = () => plugin.settings.alignment ?? {
         enabled: false,
         default: 'center' as const
@@ -157,6 +196,9 @@ export function createLivePreviewCaptionExtension(plugin: ImageConverterPlugin) 
         const settings = plugin.settings.captions;
         const ranges: Range<Decoration>[] = [];
         for (const link of descriptors) {
+            // These replace the whole block. Their rendered image hosts own
+            // captions, including when only one table cell goes into edit mode.
+            if (link.tableCell || link.context === 'admonition') continue;
             const position = link.end;
             if (position < from || position > to) continue;
             if (!renderPolicy.shouldRender({
@@ -314,8 +356,18 @@ export function createLivePreviewCaptionExtension(plugin: ImageConverterPlugin) 
             };
         },
         provide: field => [
-            EditorView.decorations.from(field, value => value.decorations),
+            revealedEnds,
+            EditorView.decorations.compute([field, revealedEnds], state => {
+                const base = state.field(field).decorations;
+                const hidden = state.field(revealedEnds);
+                if (!hidden.size) return base;
+                return base.update({ filter: from => !hidden.has(from) });
+            }),
             EditorView.updateListener.of(update => {
+                if (update.selectionSet || update.docChanged || update.viewportChanged || update.focusChanged
+                    || update.transactions.some(tr => tr.effects.some(effect => !effect.is(setRevealedEnds)))) {
+                    syncReveals(update.view, field);
+                }
                 const modeChanged = update.transactions.some(transaction =>
                     transaction.effects.some(effect =>
                         effect.is(setLivePreviewCaptionModeEffect)
@@ -325,12 +377,14 @@ export function createLivePreviewCaptionExtension(plugin: ImageConverterPlugin) 
                     && !update.geometryChanged
                     && !modeChanged) return;
                 const imageUpdate = {
-                    reconcileSource: update.docChanged || update.viewportChanged || modeChanged,
+                    // New viewport media is already queued by the DOM observer.
+                    reconcileSource: update.docChanged || modeChanged,
                     geometryChanged: update.geometryChanged || modeChanged,
                     ...(modeChanged ? { modeChanged: true } : {})
                 };
                 if (modeChanged) {
                     scheduleAfterEditorMeasure(update.view, () => {
+                        if (!update.view.dom.isConnected) return;
                         plugin.imageStateManager?.handleLivePreviewEditorUpdate(
                             update.view.dom,
                             imageUpdate
@@ -403,15 +457,11 @@ function parsePixelValue(value: string): number | undefined {
 
 function scheduleAfterEditorMeasure(view: EditorView, callback: () => void): void {
     const ownerWindow = view.dom.ownerDocument.defaultView;
-    const run = () => {
-        if (!view.dom.isConnected) return;
-        callback();
-    };
     if (ownerWindow?.requestAnimationFrame) {
-        ownerWindow.requestAnimationFrame(run);
+        ownerWindow.requestAnimationFrame(callback);
         return;
     }
-    setTimeout(run, 0);
+    setTimeout(callback, 0);
 }
 
 function touchesStructuralSyntax(

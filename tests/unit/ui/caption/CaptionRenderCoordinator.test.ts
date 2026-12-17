@@ -4,6 +4,19 @@ import { CaptionSectionRenderChild } from '../../../../src/ui/caption/CaptionSec
 import { fakeApp, fakeMetadataCache, fakeTFile } from '../../../factories/obsidian';
 
 describe('CaptionRenderCoordinator', () => {
+  it('limits full-note section metadata to the rendered range for repeated paths', () => {
+    const coordinator = new CaptionRenderCoordinator(fakeApp() as any);
+    const url = 'https://cdn.example.com/photo.png';
+    const source = [`![Earlier](${url})`, '', '| A | B |', '| --- | --- |',
+      `| ![Left\\|290](${url}) | ![Right\\|270](${url}) |`].join('\n');
+    const binding = coordinator.createSectionBinding(source, 'current.md', 2, 4);
+    const images = [document.createElement('img'), document.createElement('img')];
+    images.forEach(img => { img.src = url; });
+    const matches = binding?.resolveImages(images);
+    expect(images.map(img => matches?.get(img)?.pipeData?.alt)).toEqual(['Left', 'Right']);
+    expect(matches?.get(images[0])?.line).toBe(4);
+  });
+
   it('binds repeated network images in source order', () => {
     const coordinator = new CaptionRenderCoordinator(fakeApp() as any);
     const binding = coordinator.createSectionBinding([

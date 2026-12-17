@@ -44,6 +44,22 @@ describe('ImageCaption', () => {
     expect(document.getElementById('image-caption-styles')?.textContent).toContain('.image-assistant-caption');
   });
 
+  it('renders a live table caption using live preview settings independently of reading mode', () => {
+    const plugin = makePlugin({ showInReadingMode: false, showInLivePreview: true });
+    const manager = new ImageCaption(plugin);
+    const { embed, img } = makeEmbed('test.webp');
+    const [descriptor] = getCaptionLinkDescriptors('| A |\n| --- |\n| ![Text\\|290](test.webp) |');
+    const live = { descriptor, mode: 'live-preview' as const };
+    manager.renderImage(img, live);
+    manager.renderImage(img, live);
+    expect(embed.querySelectorAll('.image-assistant-caption')).toHaveLength(1);
+    expect(embed.querySelector('.image-assistant-caption')?.textContent).toBe('Text');
+    expect(embed.style.getPropertyValue('--img-width')).toBe('290px');
+    plugin.settings.captions.showInLivePreview = false;
+    manager.renderImage(img, live);
+    expect(embed.querySelector('.image-assistant-caption')).toBeNull();
+  });
+
   it('includes advanced caption style settings in generated CSS', () => {
     new ImageCaption(makePlugin({
       fontStyle: 'normal',

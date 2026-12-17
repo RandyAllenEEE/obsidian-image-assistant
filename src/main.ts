@@ -178,7 +178,8 @@ export default class ImageConverterPlugin extends Plugin {
             const binding = captionRenderCoordinator.createSectionBinding(
                 section?.text,
                 context.sourcePath,
-                section?.lineStart ?? 0
+                section?.lineStart ?? 0,
+                section?.lineEnd
             );
             const hasDeferredEmbed = element.matches('.internal-embed, .external-embed')
                 || !!element.querySelector('.internal-embed, .external-embed');

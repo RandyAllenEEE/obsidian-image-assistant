@@ -23,6 +23,33 @@ function replaceChange(source: string, search: string, replacement: string): {
 }
 
 describe('CaptionSourceScanner', () => {
+  it('decodes table attributes without changing source offsets or escaped prose', () => {
+    const scanner = new CaptionSourceScanner();
+    const source = [
+      '![text\\|290](photo.png)', '',
+      '| A | B |', '| :-- | --: |',
+      '| ![银行输入电压有效值记录\\|290](photo.png) | ![B\\|right\\|300x200](photo.png) |',
+      '', '```ad-example', 'A | B', '--- | ---',
+      '![[photo.png\\|Inside\\|270]] | text ![Inline\\|240](photo.png)', '```'
+    ].join('\r\n');
+    const result = scanner.scan(source);
+    const [plain, first, second, wiki, inline] = result.descriptors;
+    expect(plain.pipeData?.alt).toBe('text|290');
+    expect(plain.pipeData?.size).toBeUndefined();
+    expect(first).toMatchObject({
+      standalone: true, tableCell: { headerLine: 2, row: 1, column: 0 },
+      pipeData: { alt: '银行输入电压有效值记录', size: { width: 290 } }
+    });
+    expect(second.pipeData).toMatchObject({ alt: 'B', align: 'right', size: { width: 300, height: 200 } });
+    expect(wiki).toMatchObject({ path: 'photo.png', context: 'admonition', standalone: true,
+      pipeData: { alt: 'Inside', size: { width: 270 } } });
+    expect(inline.standalone).toBe(false);
+    for (const d of result.descriptors) expect(source.slice(d.index, d.end)).toBe(d.source);
+    const edit = replaceChange(source, '银行输入电压有效值记录', '更新');
+    expect(scanner.update(result, edit.source, [edit.change]).scan.descriptors)
+      .toEqual(scanner.scan(edit.source).descriptors);
+  });
+
   it('rescans only a stable prose line and remaps following descriptors', () => {
     const scanner = new CaptionSourceScanner();
     const source = [

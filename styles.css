@@ -1672,6 +1672,25 @@
     left: var(--image-assistant-layout-offset, 0px);
 }
 
+/* A table's cell, including its nested editor, provides its own inline
+   bounds. Keep the native image dimensions and resize handles intact. */
+.markdown-source-view :is(.cm-table-widget, .admonition-content) :is(td, th)
+    .image-embed[data-image-assistant-layout-flow="block"][data-image-assistant-layout-sizing="obsidian-native"] {
+    display: block;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+}
+
+.markdown-source-view :is(.cm-table-widget, .admonition-content) :is(td, th)
+    .image-embed[data-image-assistant-layout-flow="block"]:is([data-image-assistant-align="center"], [data-image-assistant-align="right"]) {
+    margin-inline-start: auto !important;
+}
+
+.markdown-source-view :is(.cm-table-widget, .admonition-content) :is(td, th)
+    .image-embed[data-image-assistant-layout-flow="block"]:is([data-image-assistant-align="center"], [data-image-assistant-align="left"]) {
+    margin-inline-end: auto !important;
+}
+
 [data-image-assistant-layout-owner="true"][data-image-assistant-layout-flow="float-start"] {
     display: block !important;
     float: left !important;

@@ -44,6 +44,9 @@ export interface ImageSourceDescriptor extends ContextualImageLink {
     standalone: boolean;
     layoutScope: 'root' | 'semantic';
     pipeData: PipeSyntaxData | null;
+    /** Coordinates in the rendered table (the delimiter row has no DOM row). */
+    tableCell?: { headerLine: number; row: number; column: number };
+    admonitionLine?: number;
 }
 
 interface SourceRange {
@@ -87,6 +90,53 @@ export interface MarkdownSourceLineState {
     context: MarkdownSourceContext;
     input: MarkdownSourceLexicalState;
     output: MarkdownSourceLexicalState;
+    admonitionLine?: number;
+    table?: { headerLine: number; row: number; cells: SourceCell[] };
+}
+
+interface SourceCell {
+    from: number;
+    to: number;
+}
+
+/** Split on the table's own separators, retaining source offsets for link edits. */
+function tableCells(text: string): SourceCell[] {
+    const cells: SourceCell[] = [];
+    let from = text.match(/^(?:\s*>\s*)+/)?.[0].length ?? 0;
+    let separators = 0;
+    for (let i = from; i < text.length; i++) {
+        if (text[i] === '\\') { i++; continue; }
+        if (text[i] !== '|') continue;
+        if (separators++ || text.slice(from, i).trim()) cells.push({ from, to: i });
+        from = i + 1;
+    }
+    if (!separators) return [];
+    if (text.slice(from).trim()) cells.push({ from, to: text.length });
+    return cells;
+}
+
+function markTableRows(lines: MarkdownSourceLineState[]): void {
+    for (let i = 1; i < lines.length; i++) {
+        const delimiter = lines[i];
+        const header = lines[i - 1];
+        if (!delimiter.text.includes('|') || !/^[\s>:|-]+$/.test(delimiter.text)
+            || header.context !== delimiter.context
+            || !isMarkdownSourceContextIncluded(header.context)) continue;
+        const columns = tableCells(delimiter.text);
+        if (!columns.length || !columns.every(cell =>
+            /^:?-+:?$/.test(delimiter.text.slice(cell.from, cell.to).trim()))) continue;
+        const cells = tableCells(header.text);
+        if (cells.length !== columns.length) continue;
+        const headerLine = header.line;
+        header.table = { headerLine, row: 0, cells };
+        while (i + 1 < lines.length && lines[i + 1].context === header.context) {
+            const next = lines[i + 1];
+            const body = tableCells(next.text);
+            if (!body.length) break;
+            next.table = { headerLine, row: next.line - headerLine - 1, cells: body };
+            i++;
+        }
+    }
 }
 
 const DEFAULT_SCAN_OPTIONS: Required<MarkdownSourceScanOptions> = {
@@ -119,6 +169,7 @@ export class MarkdownSourceContextIndex {
             inlineBacktickLength: null
         };
         let inCallout = false;
+        let admonitionLine: number | undefined;
         let offset = 0;
         let lineNumber = 0;
 
@@ -178,6 +229,7 @@ export class MarkdownSourceContextIndex {
                     : null;
                 if (opening) {
                     fence = opening;
+                    admonitionLine = opening.admonition ? lineNumber : undefined;
                     lineContext = 'fenced-code';
                     baseRanges.push({ from: offset, to: rangeEnd, context: lineContext });
                     literalState = { htmlComment: false, inlineBacktickLength: null };
@@ -196,6 +248,7 @@ export class MarkdownSourceContextIndex {
             }
 
             lineStates.push({
+                ...(lineContext === 'admonition' ? { admonitionLine } : {}),
                 line: lineNumber,
                 from: offset,
                 to: rangeEnd,
@@ -215,6 +268,7 @@ export class MarkdownSourceContextIndex {
             lineNumber++;
         }
 
+        markTableRows(lineStates);
         return new MarkdownSourceContextIndex(baseRanges, literalRanges, lineStates);
     }
 
@@ -250,11 +304,11 @@ export function getContextualImageLinks(
 
 export function getImageSourceDescriptors(
     text: string,
-    options: MarkdownSourceScanOptions = {}
+    options: MarkdownSourceScanOptions = {},
+    contextIndex = MarkdownSourceContextIndex.create(text)
 ): ImageSourceDescriptor[] {
     const descriptors: ImageSourceDescriptor[] = [];
     const occurrences = new Map<string, number>();
-    const contextIndex = MarkdownSourceContextIndex.create(text);
     const links = getAllImageLinks(text)
         .map(link => ({
             ...link,
@@ -263,8 +317,26 @@ export function getImageSourceDescriptors(
         .filter(link => isMarkdownSourceContextIncluded(link.context, options))
         .sort((left, right) => left.index - right.index);
 
+    const lines = contextIndex.getLineStates();
+    let line = 0;
     for (const link of links) {
-        const key = normalizeDescriptorPath(link.path);
+        while (line + 1 < lines.length && lines[line + 1].from <= link.index) line++;
+        const { table, admonitionLine } = lines[line];
+        const column = table?.cells.findIndex(cell =>
+            link.index >= lines[line].from + cell.from
+            && link.index + link.source.length <= lines[line].from + cell.to) ?? -1;
+        const tableCell = table && column >= 0
+            ? { headerLine: table.headerLine, row: table.row, column } : undefined;
+        // Decode only the table escape layer in the label. The original link,
+        // destination, title and document offsets must remain byte-for-byte intact.
+        const labelEnd = link.source.startsWith('![[') ? link.source.length : link.source.indexOf('](');
+        const displayLink = tableCell && labelEnd > 0
+            ? link.source.slice(0, labelEnd).replace(/(\\+)\|/g, (_, slashes: string) =>
+                '\\'.repeat(Math.floor(slashes.length / 2)) + '|') + link.source.slice(labelEnd)
+            : link.source;
+        const pipeData = pipeSyntaxParser.parsePipeSyntax(displayLink, { attributeMode: 'display' });
+        const path = tableCell && pipeData?.linkType === 'wiki' ? pipeData.path : link.path;
+        const key = normalizeDescriptorPath(path);
         const ordinal = occurrences.get(key) ?? 0;
         occurrences.set(key, ordinal + 1);
         const lineStart = text.lastIndexOf('\n', Math.max(0, link.index - 1)) + 1;
@@ -272,8 +344,11 @@ export function getImageSourceDescriptors(
         const lineEnd = newline < 0 ? text.length : newline;
         descriptors.push({
             ...link,
+            path,
+            ...(tableCell ? { tableCell } : {}),
+            ...(admonitionLine !== undefined ? { admonitionLine } : {}),
             end: link.index + link.source.length,
-            line: countLinesBefore(text, link.index),
+            line,
             lineStart,
             lineEnd,
             ordinal,
@@ -283,7 +358,7 @@ export function getImageSourceDescriptors(
                 text.slice(lineStart, link.index),
                 link.context
             ),
-            pipeData: pipeSyntaxParser.parsePipeSyntax(link.source, { attributeMode: 'display' })
+            pipeData
         });
     }
 
@@ -560,6 +635,11 @@ function isStandaloneDescriptor(
     descriptors: ImageSourceDescriptor[],
     contextIndex: MarkdownSourceContextIndex
 ): boolean {
+    if (descriptor.tableCell) {
+        const line = contextIndex.getLineStates()[descriptor.line];
+        const cell = line.table?.cells[descriptor.tableCell.column];
+        if (cell) return line.text.slice(cell.from, cell.to).trim() === descriptor.source;
+    }
     const lineDescriptors = descriptors.filter(candidate =>
         candidate.lineStart === descriptor.lineStart && candidate.lineEnd === descriptor.lineEnd
     );
@@ -592,14 +672,6 @@ function stripContainerPrefixes(value: string): string {
             .replace(/^\s*\[[ xX]\][ \t]+/, '');
     }
     return remaining;
-}
-
-function countLinesBefore(text: string, offset: number): number {
-    let line = 0;
-    for (let index = 0; index < offset; index++) {
-        if (text[index] === '\n') line++;
-    }
-    return line;
 }
 
 function snapshotLexicalState(

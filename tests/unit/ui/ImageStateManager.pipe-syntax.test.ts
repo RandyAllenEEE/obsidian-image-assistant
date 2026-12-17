@@ -34,6 +34,37 @@ function makeManager(app: any = {}) {
 }
 
 describe('ImageStateManager pipe syntax integration', () => {
+  it('routes repeated table targets and Admonition images to their own rendered hosts', () => {
+    const source = ['![Other](a.png)', '', '| A | B |', '| --- | --- |',
+      '| ![First\\|290](a.png) | ![Second\\|270](a.png) |', '',
+      '```ad-example', '![Inside|460](a.png)', '', '![Again|right|300](a.png)', '```'].join('\n');
+    const contentEl = document.body.appendChild(document.createElement('div'));
+    contentEl.className = 'markdown-source-view';
+    const image = '<span class="image-embed"><img src="a.png"></span>';
+    contentEl.innerHTML = `<div class="cm-content">
+      <div class="cm-table-widget cm-embed-block"><table><thead><tr><th>A</th><th>B</th></tr></thead>
+      <tbody><tr><td>${image}</td><td>${image}</td></tr></tbody></table></div>
+      <div class="cm-embed-block admonition-parent"><div class="admonition-content"><p>${image}</p><p>${image}</p></div></div>
+    </div>`;
+    const editor = { getValue: () => source, cm: { posAtDOM: (node: Element) =>
+      source.indexOf(node.closest('.cm-table-widget') ? '| A' : '```ad') } };
+    const view = { contentEl, file: { path: 'test.md' }, editor, getMode: () => 'source' };
+    const manager = makeManager({ workspace: { getLeavesOfType: () => [{ view }] } });
+    const registerTarget = vi.fn();
+    (manager as any).layoutCoordinators.set(view, { registerTarget });
+    const images = [...contentEl.querySelectorAll('img')];
+    for (const img of images) manager.processImage(img);
+    expect(vi.mocked(manager.caption.renderImage).mock.calls.map(([, context]) =>
+      context?.descriptor?.pipeData?.alt)).toEqual(['First', 'Second', 'Inside', 'Again']);
+    expect(registerTarget).toHaveBeenCalledWith(expect.objectContaining({ image: images[3] }),
+      expect.any(String), expect.objectContaining({ alignment: 'right' }));
+    expect(registerTarget).toHaveBeenCalledWith(expect.objectContaining({ image: images[2] }),
+      expect.any(String), expect.objectContaining({
+        alignment: 'center', scope: contentEl.querySelector('.admonition-content')
+      }));
+    contentEl.remove();
+  });
+
   it('applies the global default alignment to a native Excalidraw SVG render', () => {
     const manager = makeManager();
     const view = document.createElement('div');

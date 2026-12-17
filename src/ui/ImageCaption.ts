@@ -21,8 +21,9 @@ import {
     resolveRenderedMediaLayoutTarget
 } from './RenderedMediaLayoutTarget';
 
-type ReadingCaptionContext = CaptionRenderContext & ReadingImageContext & {
+type RenderedCaptionContext = CaptionRenderContext & ReadingImageContext & {
     captionText?: string | null;
+    mode?: 'reading' | 'live-preview';
 };
 
 export class ImageCaption extends Component {
@@ -74,7 +75,7 @@ export class ImageCaption extends Component {
 
     renderImage(
         img: HTMLImageElement,
-        context: ReadingCaptionContext = {}
+        context: RenderedCaptionContext = {}
     ): HTMLElement | null {
         const ownerDocument = context.document ?? img.ownerDocument ?? document;
         this.ensureDocument(ownerDocument);
@@ -103,7 +104,7 @@ export class ImageCaption extends Component {
             : context.sourceKey;
         if (!this.renderPolicy.shouldRender({
             settings: this.plugin.settings.captions,
-            mode: 'reading',
+            mode: context.mode ?? 'reading',
             standalone
         })) {
             resolved.caption = null;
@@ -123,7 +124,7 @@ export class ImageCaption extends Component {
 
     renderExternalMedia(
         media: Element,
-        context: ReadingCaptionContext = {}
+        context: RenderedCaptionContext = {}
     ): HTMLElement | null {
         const target = resolveRenderedMediaLayoutTarget(media);
         if (!target || target.kind !== 'excalidraw-source' || target.image) {
@@ -395,7 +396,11 @@ export class ImageCaption extends Component {
                 continue;
             }
 
-            this.renderer.cleanup(contentEl);
+            if (this.plugin.imageStateManager?.refreshRenderedBlocks) {
+                this.plugin.imageStateManager.refreshRenderedBlocks(view);
+            } else {
+                this.renderer.cleanup(contentEl);
+            }
             if (editorView) {
                 editorView.dispatch({ effects: [
                     ...(modeChange === undefined

@@ -40,6 +40,7 @@ import {
 } from './RenderedMediaLayoutTarget';
 
 export interface ImageState {
+    renderedBlock?: ImageSourceDescriptor;
     align: 'left' | 'center' | 'right' | 'left-wrap' | 'right-wrap' | 'none';
     wrap: boolean;
     pipeAlignment?: AlignType;
@@ -169,6 +170,8 @@ export class ImageStateManager {
         }
     ): void {
         if (this.unloaded) return;
+        // A cell editor owns its own decorations, not the parent note's index.
+        if (editorDom.closest('.cm-table-widget')) return;
         let entry = [...this.layoutCoordinators.entries()].find(([view]) =>
             view.contentEl.contains(editorDom)
         );
@@ -222,6 +225,8 @@ export class ImageStateManager {
         for (const view of views) {
             const livePreview = this.isLivePreview(view);
             if (!livePreview) {
+                const source = view.contentEl.querySelector('.markdown-source-view');
+                if (source) this.caption.cleanup?.(source);
                 this.layoutCoordinators.get(view)?.destroy();
                 this.layoutCoordinators.delete(view);
                 this.pendingImages.delete(view);
@@ -424,6 +429,11 @@ export class ImageStateManager {
             mutation.removedNodes.forEach(node => {
                 if (isElementNode(node)) {
                     this.layoutCoordinators.get(view)?.detachSubtree(node);
+                    if (livePreview && !view.contentEl.contains(node)) {
+                        if (isHtmlImageElement(node)) this.caption.removeImage?.(node);
+                        node.querySelectorAll('.image-assistant-caption-host img')
+                            .forEach(img => { if (isHtmlImageElement(img)) this.caption.removeImage?.(img); });
+                    }
                 }
             });
         }
@@ -444,6 +454,7 @@ export class ImageStateManager {
         }
         for (const image of candidates) {
             const connected = view.contentEl.contains(image)
+                && !image.closest('.markdown-reading-view, .cm-image-reveal-tooltip, .popover, .hover-popover')
                 && !isCodeMirrorWidgetBuffer(image)
                 && !findExcalidrawRenderedEmbed(image);
             if (connected && !this.processingImages.has(image)) images.add(image);
@@ -484,6 +495,16 @@ export class ImageStateManager {
         } catch {
             return false;
         }
+    }
+
+    public refreshRenderedBlocks(view: MarkdownView): void {
+        if (!this.isLivePreview(view)) {
+            this.caption.cleanup?.(view.contentEl);
+            return;
+        }
+        this.queueImages(view, view.contentEl.querySelectorAll<HTMLImageElement>(
+            '.cm-table-widget img, .admonition-content img'
+        ));
     }
 
     public refreshAllImages = (): void => {
@@ -580,7 +601,8 @@ export class ImageStateManager {
         img: HTMLImageElement,
         context: ReadingImageContext = {}
     ) {
-        if (!this.initialized) return;
+        // The editor can remain mounted underneath a cached Reading view.
+        if (!this.initialized || img.closest('.markdown-source-view')) return;
         if (findExcalidrawRenderedEmbed(img)) {
             this.processExcalidrawEmbeds(img);
             this.caption.renderImage(img, {
@@ -736,6 +758,8 @@ export class ImageStateManager {
 
         return { status: 'resolved', state: {
             ...this.mapPipeDataToState(parsed, context.match.descriptor.standalone),
+            ...(context.match.descriptor.tableCell || context.match.descriptor.context === 'admonition'
+                ? { renderedBlock: context.match.descriptor } : {}),
             sourceKey: context.match.sourceKey,
             layoutKey: context.match.layoutKey,
             layoutScope: context.match.descriptor.layoutScope
@@ -865,25 +889,36 @@ export class ImageStateManager {
         );
         this.alignment.applyLayout(img, layout);
 
-        if (state.layoutKey) {
+        const block = state.renderedBlock;
+        const scope = block?.tableCell
+            ? img.closest('td, th')
+            : block && img.closest('.admonition-content');
+        const cellEditor = !!scope && !!img.closest('.table-cell-wrapper .cm-editor');
+        if (state.layoutKey && !block?.tableCell) {
             const owner = this.viewContextResolver.resolveOwner(img);
             const target = resolveRenderedMediaLayoutTarget(img);
             if (owner && target && isStableLivePreviewTarget(target, {
                 viewRoot: owner.view.contentEl,
                 sourceKey: state.sourceKey ?? '',
-                layoutKey: state.layoutKey
+                layoutKey: state.layoutKey,
+                blockScope: scope
             })) {
                 this.layoutCoordinators.get(owner.view)?.registerTarget(target, state.layoutKey, {
                     standalone: state.standalone ?? true,
-                    scope: state.layoutScope ?? 'root',
+                    scope: scope ?? state.layoutScope ?? 'root',
                     alignment: layout.alignment,
                     wrap: layout.wrap
                 });
             }
         }
 
-        // Live Preview captions are owned by the CodeMirror StateField.
-        // Never write caption DOM into an editor managed by CodeMirror.
+        // Only rendered Markdown inside a replacement can own a DOM caption.
+        // An active cell contains a second editor with its own StateField.
+        if (block && scope && !cellEditor && img.closest('.image-embed')
+            && !img.closest('.cm-image-reveal-tooltip, .popover, .hover-popover, .image-embed .image-embed')) {
+            this.caption.renderImage(img, { mode: 'live-preview', descriptor: block });
+            return;
+        }
         this.caption.removeImage?.(img);
     }
 
@@ -928,6 +963,7 @@ interface LivePreviewTargetBinding {
     readonly viewRoot: HTMLElement;
     readonly sourceKey: string;
     readonly layoutKey: string;
+    readonly blockScope?: Element | null;
 }
 
 /**
@@ -961,7 +997,9 @@ function isStableLivePreviewTarget(
     const isDirectContentChild = parent === content;
     const isDirectLineChild = parent?.matches('.cm-line') === true
         && parent.parentElement === content;
-    if (!isDirectContentChild && !isDirectLineChild) return false;
+    const inAdmonition = binding.blockScope?.matches('.admonition-content')
+        && binding.blockScope.contains(owner) && content.contains(binding.blockScope);
+    if (!isDirectContentChild && !isDirectLineChild && !inAdmonition) return false;
 
     // Never bind an inner embed. Moving it can escape an outer paint
     // containment boundary (as Excalidraw does) or duplicate native layout.

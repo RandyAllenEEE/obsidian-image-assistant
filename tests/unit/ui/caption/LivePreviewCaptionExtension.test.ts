@@ -1,4 +1,5 @@
-import { EditorView } from '@codemirror/view';
+import { Decoration, EditorView } from '@codemirror/view';
+import { Compartment } from '@codemirror/state';
 import * as obsidian from 'obsidian';
 import { editorLivePreviewField } from 'obsidian';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,7 @@ import { DEFAULT_SETTINGS } from '../../../../src/settings/defaults';
 
 const setEditorLivePreviewEffect = (obsidian as any).setEditorLivePreviewEffect;
 
-function createFixture(doc: string, includeLivePreviewField = true) {
+function createFixture(doc: string, includeLivePreviewField = true, reveal = new Compartment()) {
   const parent = document.createElement('div');
   parent.className = 'markdown-source-view mod-cm6 is-live-preview';
   document.body.appendChild(parent);
@@ -29,7 +30,7 @@ function createFixture(doc: string, includeLivePreviewField = true) {
   const view = new EditorView({
     doc,
     extensions: includeLivePreviewField
-      ? [editorLivePreviewField, extension]
+      ? [editorLivePreviewField, extension, reveal.of([])]
       : [extension],
     parent
   });
@@ -85,6 +86,27 @@ describe('LivePreviewCaptionExtension', () => {
     expect(after.getAttribute('data-image-assistant-source-key')).not.toBe(sourceKey);
   });
 
+  it('tracks actual source reveal and restore without edits, even for repeated paths', async () => {
+    const reveal = new Compartment();
+    const doc = '![First](a.png) ![Second](a.png)';
+    const { parent, view, extension } = createFixture(doc, true, reveal);
+    views.push(view);
+    const scan = view.state.field(extension).scan;
+    const texts = () => [...parent.querySelectorAll('.image-assistant-live-preview-caption')]
+      .map(node => node.textContent);
+    view.dispatch({ selection: { anchor: 3 } });
+    expect(texts()).toEqual(['First', 'Second']);
+    const marker = Decoration.mark({ class: 'cm-formatting-image cm-image-marker' });
+    const from = doc.lastIndexOf('!');
+    view.dispatch({ effects: reveal.reconfigure(EditorView.decorations.of(
+      Decoration.set([marker.range(from, from + 1)]))) });
+    await vi.waitFor(() => expect(texts()).toEqual(['First']));
+    view.dispatch({ effects: reveal.reconfigure([]) });
+    await vi.waitFor(() => expect(texts()).toEqual(['First', 'Second']));
+    expect(view.state.field(extension).scan).toBe(scan);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it('honors skipped extensions and refreshes when caption settings change', () => {
     const { parent, plugin, view } = createFixture(
       '![[diagram.svg|Diagram caption]] ![[photo.avif|Photo caption]]'
@@ -104,7 +126,7 @@ describe('LivePreviewCaptionExtension', () => {
       .toBe('Photo caption');
   });
 
-  it('renders Admonition content but excludes source-only Markdown contexts', () => {
+  it('leaves Admonition and tables to rendered media and excludes source-only Markdown contexts', () => {
     const { parent, view } = createFixture([
       '---',
       'cover: ![[frontmatter.png|Frontmatter]]',
@@ -118,12 +140,12 @@ describe('LivePreviewCaptionExtension', () => {
       '> ![[callout.png|Callout caption]]',
       '```ad-note',
       '![[legacy.png|Legacy caption]]',
-      '```'
+      '```', '', '| A | B |', '| --- | --- |', '| ![Table\\|290](image.png) | B |'
     ].join('\n'));
     views.push(view);
 
     expect([...parent.querySelectorAll('.image-assistant-live-preview-caption')]
-      .map(node => node.textContent)).toEqual(['Callout caption', 'Legacy caption']);
+      .map(node => node.textContent)).toEqual(['Callout caption']);
   });
 
   it('does not create caption widgets in Source Mode', () => {
@@ -286,8 +308,8 @@ describe('LivePreviewCaptionExtension', () => {
     const field = view.state.field(extension);
     expect(field.incremental).toBe(false);
     expect(field.scan.fullScan).toBe(true);
-    expect(parent.querySelector('.image-assistant-live-preview-caption')?.textContent)
-      .toBe('Caption');
+    expect(field.scan.descriptors[0].context).toBe('admonition');
+    expect(parent.querySelector('.image-assistant-live-preview-caption')).toBeNull();
   });
 
   it('applies standalone, container-width, and line-clamp behavior', () => {

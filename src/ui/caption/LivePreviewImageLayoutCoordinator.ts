@@ -538,6 +538,8 @@ export class LivePreviewImageLayoutCoordinator {
             for (const node of record.addedNodes) {
                 if (!isElement(node)) continue;
                 for (const caption of collectCaptions(node)) {
+                    // Table editors have their own document and path ordinals.
+                    if (caption.closest('.cm-table-widget')) continue;
                     const layoutKey = caption.getAttribute(IMAGE_LAYOUT_KEY_ATTRIBUTE);
                     const tracked = layoutKey ? this.tracked.get(layoutKey) : null;
                     if (!layoutKey || !tracked) continue;
@@ -714,6 +716,7 @@ function getContentBox(
 
 function findCaption(root: ParentNode, layoutKey: string): HTMLElement | null {
     for (const caption of root.querySelectorAll<HTMLElement>(CAPTION_SELECTOR)) {
+        if (caption.closest('.cm-table-widget')) continue;
         if (caption.getAttribute(IMAGE_LAYOUT_KEY_ATTRIBUTE) === layoutKey) return caption;
     }
     return null;

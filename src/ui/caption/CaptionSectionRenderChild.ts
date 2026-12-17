@@ -91,7 +91,8 @@ export class CaptionSectionRenderChild extends MarkdownRenderChild {
 
     private processImages(): void {
         const media = collectRenderedMediaLayoutTargets(this.containerEl)
-            .map(target => target.visual);
+            .map(target => target.visual)
+            .filter(element => !element.closest('.cm-table-widget, .cm-preview-code-block.admonition-parent'));
         const current = new Set(media);
         for (const known of this.knownMedia) {
             if (!current.has(known)) this.releaseMedia(known);
