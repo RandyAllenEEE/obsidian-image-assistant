@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import type { Plugin, Tasks } from "obsidian";
+import { watchExit } from "../../src/utils/settings/lifecycle";
 import { SaveQueue } from "../../src/utils/settings/save-queue";
 
 function gate() {
@@ -8,6 +10,42 @@ function gate() {
     });
     return { open, wait };
 }
+
+test("quit waits only for unsaved settings and skips an idle queue", async () => {
+    let quit!: (tasks: Pick<Tasks, "addPromise">) => void;
+    const workspace = {
+        on(event: string, handler: typeof quit) {
+            expect(event).toBe("quit");
+            quit = handler;
+        }
+    };
+    const owner = { app: { workspace }, registerEvent() {} } as unknown as Plugin;
+    const writes: Promise<unknown>[] = [];
+    const tasks = { addPromise: (promise: Promise<unknown>) => writes.push(promise) };
+    const disk = gate();
+    let started = false;
+    const queue = new SaveQueue(
+        () => ({}),
+        () => {
+            started = true;
+            return disk.wait;
+        }
+    );
+    watchExit(owner, queue);
+
+    quit(tasks);
+    expect(writes).toHaveLength(0);
+
+    const edit = queue.request(500);
+    quit(tasks);
+    expect(started).toBe(true);
+    expect(writes).toHaveLength(1);
+    disk.open();
+    await Promise.all([edit, ...writes]);
+
+    quit(tasks);
+    expect(writes).toHaveLength(1);
+});
 
 test("keeps stable snapshots and resolves edits only after the corresponding write", async () => {
     const state = { group: { a: 0, b: 0 } };

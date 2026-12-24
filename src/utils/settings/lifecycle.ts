@@ -45,6 +45,8 @@ export function settingsWriter<T>(
 export function watchExit<T>(owner: Plugin, queue: SaveQueue<T>): void {
   owner.registerEvent(
     owner.app.workspace.on("quit", (tasks) => {
+      // Obsidian shows its saving screen for any quit task, even a resolved promise.
+      if (!queue.hasPendingChanges()) return;
       tasks.addPromise(queue.flush().catch(reportApplyError));
     })
   );
