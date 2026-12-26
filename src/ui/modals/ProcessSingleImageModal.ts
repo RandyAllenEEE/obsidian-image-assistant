@@ -49,6 +49,7 @@ export class ProcessSingleImageModal extends Modal {
     private conversionSettingsContainer: HTMLDivElement;
     private resizeSettingsContainer: HTMLDivElement;
     private buttonContainer: HTMLDivElement;
+    private actionRow?: Setting;
 
     constructor(app: App, private plugin: ImageConverterPlugin, file: TFile) {
         super(app);
@@ -389,7 +390,7 @@ export class ProcessSingleImageModal extends Modal {
 
     private renderActionButtons() {
         this.buttonContainer.empty();
-        new Setting(this.buttonContainer)
+        this.actionRow = new Setting(this.buttonContainer)
             .addButton(button => {
                 button.setButtonText(t("MODAL_BUTTON_PROCESS"))
                     .setCta()
@@ -617,9 +618,7 @@ export class ProcessSingleImageModal extends Modal {
     }
 
     private setActionButtonsDisabled(disabled: boolean): void {
-        this.buttonContainer?.querySelectorAll("button").forEach(button => {
-            button.disabled = disabled;
-        });
+        this.actionRow?.setDisabled(disabled);
     }
 
     async refreshActiveNote(): Promise<boolean> {

@@ -5,7 +5,13 @@ import { t } from "../../../../lang/helpers";
 export class TaskRenderer {
     private listScrollContainer: HTMLElement;
 
-    constructor() { }
+    private toggles: ToggleComponent[] = [];
+    private disabled = false;
+
+    setDisabled(disabled: boolean) {
+        this.disabled = disabled;
+        this.toggles.forEach(toggle => toggle.setDisabled(disabled));
+    }
 
     public render(
         container: HTMLElement,
@@ -13,6 +19,7 @@ export class TaskRenderer {
         discovery?: BatchDiscoveryDiagnostics
     ): void {
         container.empty();
+        this.toggles = [];
 
         if (discovery && !discovery.complete) {
             const warning = container.createDiv("batch-discovery-warning");
@@ -44,6 +51,7 @@ export class TaskRenderer {
                     .setValue(tasks.every(t => t.selected))
                     .setTooltip(t("BATCH_SELECT_ALL_NONE"))
                     .onChange(val => {
+                        if (this.disabled) return;
                         tasks.forEach(t => t.selected = val);
                         this.renderListItems(tasks, masterToggle);
                     });
@@ -56,12 +64,15 @@ export class TaskRenderer {
 
     private renderListItems(tasks: BatchTask[], masterToggle?: ToggleComponent) {
         this.listScrollContainer.empty();
+        this.toggles = masterToggle ? [masterToggle.setDisabled(this.disabled)] : [];
         tasks.forEach(task => {
             const item = this.listScrollContainer.createDiv("batch-task-item");
 
             const toggle = new ToggleComponent(item).setValue(task.selected);
+            this.toggles.push(toggle.setDisabled(this.disabled));
             toggle.toggleEl.setAttribute("aria-label", task.name);
             toggle.onChange(selected => {
+                if (this.disabled) return;
                 task.selected = selected;
                 masterToggle?.setValue(tasks.every(t => t.selected));
             });

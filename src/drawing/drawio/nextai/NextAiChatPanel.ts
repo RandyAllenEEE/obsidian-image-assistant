@@ -33,10 +33,10 @@ export class NextAiChatPanel {
     private readonly statusEl: HTMLDivElement;
     private readonly inputEl: HTMLTextAreaElement;
     private readonly attachmentsEl: HTMLDivElement;
-    private readonly sendButton: HTMLButtonElement;
-    private readonly stopButton: HTMLButtonElement;
-    private readonly retryButton: HTMLButtonElement;
-    private readonly urlButton: HTMLButtonElement;
+    private readonly sendButton: ButtonComponent;
+    private readonly stopButton: ButtonComponent;
+    private readonly retryButton: ButtonComponent;
+    private readonly urlButton: ButtonComponent;
     private removeListener: (() => void) | null;
     private attachments: DrawingAiAttachment[] = [];
     private processingAttachments = false;
@@ -87,11 +87,11 @@ export class NextAiChatPanel {
         attachButton.type = "button";
         setIcon(attachButton, "paperclip");
         attachButton.addEventListener("click", () => fileInput.click());
-        this.urlButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
-        this.urlButton.setAttribute("aria-label", t("NEXT_AI_ATTACH_URL"));
-        this.urlButton.type = "button";
-        setIcon(this.urlButton, "link");
-        this.urlButton.addEventListener("click", () => void this.addUrl());
+        this.urlButton = new ButtonComponent(attachmentActions).setClass("clickable-icon");
+        this.urlButton.buttonEl.setAttribute("aria-label", t("NEXT_AI_ATTACH_URL"));
+        this.urlButton.buttonEl.type = "button";
+        setIcon(this.urlButton.buttonEl, "link");
+        this.urlButton.onClick(() => void this.addUrl());
         const canvasButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
         canvasButton.setAttribute("aria-label", t("NEXT_AI_ATTACH_CANVAS"));
         canvasButton.type = "button";
@@ -143,12 +143,12 @@ export class NextAiChatPanel {
         const actions = composer.createDiv("image-assistant-drawing-chat-actions");
         const clearButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_CLEAR")).buttonEl;
         clearButton.addEventListener("click", () => void this.clear());
-        this.retryButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_RETRY")).buttonEl;
-        this.retryButton.addEventListener("click", () => void this.session.retry());
-        this.stopButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_STOP")).buttonEl;
-        this.stopButton.addEventListener("click", () => this.session.stop());
-        this.sendButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_SEND")).setClass("mod-cta").buttonEl;
-        this.sendButton.addEventListener("click", () => void this.send());
+        this.retryButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_RETRY"));
+        this.retryButton.onClick(() => void this.session.retry());
+        this.stopButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_STOP"));
+        this.stopButton.onClick(() => this.session.stop());
+        this.sendButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_SEND")).setClass("mod-cta");
+        this.sendButton.onClick(() => void this.send());
         this.removeListener = this.session.subscribe(snapshot => this.render(snapshot));
         this.renderPendingAttachments();
     }
@@ -200,9 +200,9 @@ export class NextAiChatPanel {
     private render(snapshot: NextAiSessionSnapshot): void {
         this.lastSnapshot = snapshot;
         const busy = snapshot.status === "submitted" || snapshot.status === "streaming";
-        this.sendButton.disabled = busy || this.processingAttachments;
-        this.stopButton.disabled = !busy;
-        this.retryButton.disabled = busy || snapshot.messages.length === 0;
+        this.sendButton.setDisabled(busy || this.processingAttachments);
+        this.stopButton.setDisabled(!busy);
+        this.retryButton.setDisabled(busy || snapshot.messages.length === 0);
         this.statusEl.empty();
         if (snapshot.notice) {
             this.statusEl.createSpan({ text: snapshot.notice });
@@ -354,8 +354,8 @@ export class NextAiChatPanel {
             ));
         });
         if (this.http.getCapabilityState("parse-url") === "unavailable") {
-            this.urlButton.disabled = true;
-            this.urlButton.setAttribute("aria-label", t("NEXT_AI_URL_UNAVAILABLE"));
+            this.urlButton.setDisabled(true);
+            this.urlButton.buttonEl.setAttribute("aria-label", t("NEXT_AI_URL_UNAVAILABLE"));
         }
     }
 

@@ -176,12 +176,15 @@ export class ExcalidrawService {
         if (this.isOpenInAnyLeaf(existing)) {
             throw new Error(t("NOTICE_EXCALIDRAW_OVERWRITE_OPEN", [existing.path]));
         }
+        const modified = existing.stat?.mtime;
         const confirmed = await confirmDrawingAction(
             this.plugin.app,
             t("DRAWING_CREATE_OVERWRITE_TITLE"),
-            t("DRAWING_CREATE_OVERWRITE_DESC", [existing.path])
+            t("DRAWING_CREATE_OVERWRITE_DESC", [existing.path]),
+            this.plugin.settingsWriter?.signal
         );
-        if (!confirmed) return null;
+        if (!confirmed || this.plugin.app.vault.getAbstractFileByPath(targetPath) !== existing ||
+            existing.stat?.mtime !== modified || this.isOpenInAnyLeaf(existing)) return null;
 
         const baseline = await this.plugin.app.vault.read(existing);
         const previewBaselines = await this.snapshotSvgPreviews(existing.path);

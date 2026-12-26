@@ -76,7 +76,8 @@ export class NetworkImageDownloader {
         url: string,
         folderPath: string,
         suggestedName: string,
-        activeFile: TFile
+        activeFile: TFile,
+        conflictMode = this.plugin.settings.localProcessing.filename.conflictResolution || "increment"
     ): Promise<DownloadResult> {
         try {
             if (isDomainBlacklisted(url, this.plugin.settings.pasteHandling.cloud.newWorkBlackDomains || "")) {
@@ -121,7 +122,6 @@ export class NetworkImageDownloader {
                 || fallbackName;
             const finalName = `${sanitizedName}.${type.ext}`;
 
-            const conflictMode = this.plugin.settings.localProcessing.filename.conflictResolution || "increment";
             const writeResult = await this.folderManager.createUniqueBinaryDetailed(
                 folderPath,
                 finalName,

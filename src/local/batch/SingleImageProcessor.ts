@@ -2,7 +2,7 @@ import { App, TFile } from 'obsidian';
 import ImageConverterPlugin from '../../main';
 import { ImageProcessor } from '../ImageProcessor';
 import { FolderAndFilenameManagement } from '../FolderAndFilenameManagement';
-import { ResizeMode, EnlargeReduce } from '../../settings/types';
+import { ResizeMode, EnlargeReduce, type ImageAssistantSettings } from '../../settings/types';
 import { BatchItemResult, BatchResult } from '../../types/BatchTypes';
 import { ConcurrentQueue } from '../../utils/AsyncLock';
 import { t } from '../../lang/helpers';
@@ -14,6 +14,19 @@ import { createReferenceMutationScanPolicy } from '../../utils/ReferenceScanPoli
 import { detectImageBinaryType } from '../../utils/ImageBinaryType';
 import { captureImageFileRevision } from '../../utils/ImageFileRevision';
 import { isProtectedDrawingFile } from '../../drawing/DrawingFileSemantics';
+
+export function captureBatchOptions(settings: ImageAssistantSettings) {
+    return {
+        ...settings.operationDefaults.batchLocal,
+        allowLargerFiles: settings.localProcessing.conversion.allowLargerFiles,
+        minimumSavings: settings.localProcessing.conversion.minimumCompressionSavingsInKB,
+        includeCode: settings.global.codeBlockImageLinkIndexing,
+        link: structuredClone(settings.localProcessing.link),
+        cleaner: structuredClone(settings.cleanerSettings)
+    };
+}
+
+export type BatchConversionOptions = Readonly<ReturnType<typeof captureBatchOptions>>;
 
 /**
  * SingleImageProcessor - Shared logic for processing a single image.
@@ -37,7 +50,8 @@ export class SingleImageProcessor {
         desiredHeight: number,
         desiredLongestEdge: number,
         enlargeOrReduce: string,
-        allowLargerFiles: boolean
+        allowLargerFiles: boolean,
+        options: BatchConversionOptions = captureBatchOptions(this.plugin.settings)
     ): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
         if (isProtectedDrawingFile(this.plugin, file)) {
             return { success: false, skipped: true, error: t("NOTICE_DRAWING_PROTECTED") };
@@ -76,10 +90,8 @@ export class SingleImageProcessor {
 
             // Check Revert to Original logic (including minimum savings)
             const originalSize = file.stat.size;
-            const minSavingsKB = (typeof (this.plugin.settings.localProcessing.conversion.minimumCompressionSavingsInKB) === 'number'
-                && this.plugin.settings.localProcessing.conversion.minimumCompressionSavingsInKB >= 0)
-                ? this.plugin.settings.localProcessing.conversion.minimumCompressionSavingsInKB
-                : 30;
+            const minSavingsKB = typeof options.minimumSavings === "number" && options.minimumSavings >= 0
+                ? options.minimumSavings : 30;
 
             const shouldRevertIfLarger = !allowLargerFiles;
 
@@ -93,11 +105,11 @@ export class SingleImageProcessor {
                 this.folderAndFilenameManagement,
                 this.plugin.vaultReferenceManager,
                 createReferenceMutationScanPolicy(
-                    this.plugin.settings.global.codeBlockImageLinkIndexing
+                    options.includeCode
                 ),
-                () => this.plugin.settings.localProcessing.link,
+                () => options.link,
                 this.plugin.referenceIndexService,
-                () => this.plugin.settings.cleanerSettings,
+                () => options.cleaner,
                 file => isProtectedDrawingFile(this.plugin, file)
             );
             await committer.commit(file, newFileName, processedImage.data, sourceRevision);
@@ -108,7 +120,7 @@ export class SingleImageProcessor {
         }
     }
 
-    async processFileWithDefaults(file: TFile): Promise<BatchItemResult> {
+    async processFileWithDefaults(file: TFile, options = captureBatchOptions(this.plugin.settings)): Promise<BatchItemResult> {
         const {
             convertTo,
             quality,
@@ -117,7 +129,7 @@ export class SingleImageProcessor {
             desiredHeight,
             desiredLength,
             enlargeOrReduce
-        } = this.plugin.settings.operationDefaults.batchLocal;
+        } = options;
         const result = await this.processSingleImage(
             file,
             toBatchOutputFormat(convertTo),
@@ -128,7 +140,8 @@ export class SingleImageProcessor {
             desiredHeight,
             desiredLength,
             enlargeOrReduce,
-            this.plugin.settings.localProcessing.conversion.allowLargerFiles
+            options.allowLargerFiles,
+            options
         );
         if (result.success) return { status: "success", success: true, item: file };
         if (result.skipped) {
@@ -151,7 +164,7 @@ export class SingleImageProcessor {
     /**
      * Batch process multiple files and return results.
      */
-    async batchProcess(files: TFile[]): Promise<BatchResult> {
+    async batchProcess(files: TFile[], options = captureBatchOptions(this.plugin.settings)): Promise<BatchResult> {
         const result: BatchResult = {
             successful: [],
             failed: [],
@@ -165,7 +178,7 @@ export class SingleImageProcessor {
         const queue = new ConcurrentQueue(concurrency);
 
         const tasks = files.map(file => async () => {
-            return this.processFileWithDefaults(file);
+            return this.processFileWithDefaults(file, options);
         });
 
         const results = await queue.runSettled(tasks);

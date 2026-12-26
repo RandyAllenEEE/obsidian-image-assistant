@@ -183,3 +183,63 @@ test("a close during a failing write shares exactly one recovery attempt", async
     expect(attempts).toBe(2);
     expect(queue.hasPendingChanges()).toBe(false);
 });
+
+test("an explicit rollback precedes the next snapshot and preserves unrelated edits", async () => {
+  const state = { list: ["A", "B"], show: false };
+  const writes: (typeof state)[] = [];
+  const disk = gate();
+  const queue = new SaveQueue(() => state, async data => {
+    writes.push(data);
+    if (writes.length === 1) {
+      await disk.wait;
+      throw Error("offline");
+    }
+  });
+  const original = state.list;
+  const changed = state.list.slice(1);
+  state.list = changed;
+  const first = queue.request(0, () => {
+    if (state.list === changed) state.list = original;
+  });
+  state.show = true;
+  const second = queue.request();
+  disk.open();
+  await expect(first).rejects.toThrow();
+  await second;
+  expect(writes[1]).toEqual({ list: ["A", "B"], show: true });
+  expect(queue.hasPendingChanges()).toBe(false);
+});
+
+test("a failed submission cannot overwrite a newer value for the same field", async () => {
+  const state = { value: 2 };
+  const disk = gate();
+  const queue = new SaveQueue(() => state, async data => {
+    if (data.value === 2) { await disk.wait; throw Error("offline"); }
+  });
+  const first = queue.request(0, () => {
+    if (state.value === 2) state.value = 1;
+  });
+  state.value = 3;
+  const second = queue.request();
+  disk.open();
+  await expect(first).rejects.toThrow();
+  await second;
+  expect(state.value).toBe(3);
+});
+
+test('a throwing rollback rejects both waiters and cannot flush partial state', async () => {
+  const disk = gate();
+  let attempts = 0;
+  const queue = new SaveQueue(() => 1, async () => {
+    attempts++;
+    await disk.wait;
+    throw Error('offline');
+  });
+  const first = queue.request(0, () => { throw Error('private'); });
+  const next = queue.request();
+  const closing = queue.stop();
+  disk.open();
+  const results = await Promise.allSettled([first, next, closing]);
+  expect(results.map(r => r.status)).toEqual(['rejected', 'rejected', 'rejected']);
+  expect(attempts).toBe(1);
+});

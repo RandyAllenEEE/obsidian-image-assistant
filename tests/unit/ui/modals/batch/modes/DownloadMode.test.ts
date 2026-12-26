@@ -478,7 +478,8 @@ describe("DownloadMode", () => {
             url,
             "attachments-for/source",
             "photo.png",
-            sourceNote
+            sourceNote,
+            undefined
         );
     });
 
@@ -513,7 +514,7 @@ describe("DownloadMode", () => {
         const result = await mode.processTask(task);
 
         expect(downloadImageToFolder).toHaveBeenCalledOnce();
-        expect(downloadImageToFolder).toHaveBeenCalledWith(url, "a/assets", "shared.png", first);
+        expect(downloadImageToFolder).toHaveBeenCalledWith(url, "a/assets", "shared.png", first, "increment");
         expect((result as any).output.downloads[0].files).toEqual([first, second]);
     });
 

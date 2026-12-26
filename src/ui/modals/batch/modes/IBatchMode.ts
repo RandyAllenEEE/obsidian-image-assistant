@@ -13,7 +13,9 @@ export interface IBatchMode {
     /**
      * Render mode-specific settings into the container
      */
-    renderSettings(container: HTMLElement): void;
+    renderSettings(container: HTMLElement, refreshTasks?: () => void): void;
+    setDisabled?(disabled: boolean): void;
+    cancelPreparation?(): void;
 
     /**
      * Load tasks relevant to this mode from the target scope

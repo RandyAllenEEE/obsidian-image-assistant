@@ -2,8 +2,10 @@ import { Notice, type Plugin } from "obsidian";
 import { SaveError, SaveQueue } from "./save-queue";
 import { getLocale } from "../../lang/helpers";
 
-function message(kind: "save" | "retry" | "apply") {
+function message(kind: "save" | "retry" | "apply" | "restored") {
   const zh = /^zh(?:[-_]|$)/i.test(getLocale());
+  if (kind === "restored")
+    return zh ? "提交失败，已撤销本次操作。" : "Could not save. This operation was reverted.";
   if (kind === "apply")
     return zh ? "应用设置时出错，请检查当前功能状态。" : "Could not apply settings. Check the feature state.";
   if (kind === "retry")
@@ -35,8 +37,8 @@ export function settingsWriter<T>(
   return new SaveQueue(
     snapshot,
     persist,
-    (retry) => {
-      new Notice(owner.manifest.name + " · " + message(retry ? "retry" : "save"));
+    (retry, restored) => {
+      new Notice(owner.manifest.name + " · " + message(restored ? "restored" : retry ? "retry" : "save"));
     },
     clone
   );

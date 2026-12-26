@@ -79,7 +79,7 @@ export class ReviewRenderer {
                 });
 
             if (action.style === 'primary') btn.setCta();
-            else if (action.style === 'danger') btn.setWarning();
+            else if (action.style === 'danger') btn.setDestructive();
             buttons.push(btn);
         });
     }

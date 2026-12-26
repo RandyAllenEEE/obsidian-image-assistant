@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { Setting } from "obsidian";
+import { LocalProcessMode } from "../../../../src/ui/modals/batch/modes/LocalProcessMode";
+import { DEFAULT_SETTINGS } from "../../../../src/settings/defaults";
 import { UnifiedBatchProcessModal } from "../../../../src/ui/modals/UnifiedBatchProcessModal";
 import { fakeTFile, fakeTFolder } from "../../../factories/obsidian";
 
@@ -283,4 +286,43 @@ describe("UnifiedBatchProcessModal state machine", () => {
 
         expect((modal as any).state).toBe("review");
     });
+});
+
+it("disables native settings and all task toggles in preparation and restores them on cancellation", async () => {
+    const gate = deferred<boolean>();
+    const current = mode("download", async () => [task("one")]);
+    current.prepareExecution = () => gate.promise;
+    let row: Setting;
+    current.renderSettings = (root: HTMLElement) => {
+        row = new Setting(root).addToggle(() => {}).addExtraButton(() => {});
+    };
+    current.setDisabled = (disabled: boolean) => row.setDisabled(disabled);
+    const modal = createModal(current);
+    await vi.waitFor(() => expect((modal as any).state).toBe("ready"));
+    const controls = Array.from(modal.contentEl.querySelectorAll<HTMLInputElement>(
+        ".batch-settings-container input, .batch-settings-container button, .batch-task-list input"
+    ));
+    expect(controls).toHaveLength(4);
+    const run = (modal as any).executeBatch();
+    expect(controls.every(c => c.disabled)).toBe(true);
+    gate.resolve(false);
+    await run;
+    expect(controls.every(c => !c.disabled)).toBe(true);
+});
+
+it("rebuilds resize fields before waiting for save and cannot redraw over another mode", async () => {
+    const pending = deferred<void>();
+    const plugin = { settings: structuredClone(DEFAULT_SETTINGS), saveSettings: () => pending.promise };
+    const local = new LocalProcessMode({} as any, plugin as any, null, "vault");
+    const host = document.createElement("div");
+    local.renderSettings(host);
+    const resize = host.querySelectorAll("select")[1];
+    resize.value = "Width";
+    resize.dispatchEvent(new Event("change"));
+    local.setDisabled(true);
+    expect([...host.querySelectorAll<HTMLInputElement>("input,select")].every(c => c.disabled)).toBe(true);
+    host.textContent = "new mode";
+    pending.resolve();
+    await Promise.resolve();
+    expect(host.textContent).toBe("new mode");
 });

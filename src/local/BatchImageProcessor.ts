@@ -5,7 +5,7 @@ import { ImageProcessor } from './ImageProcessor';
 import { FolderAndFilenameManagement } from "./FolderAndFilenameManagement";
 import { BatchItemResult, BatchResult } from "../types/BatchTypes";
 
-import { SingleImageProcessor } from './batch/SingleImageProcessor';
+import { SingleImageProcessor, type BatchConversionOptions } from './batch/SingleImageProcessor';
 
 /**
  * BatchImageProcessor - Entry point for batch image processing.
@@ -28,12 +28,12 @@ export class BatchImageProcessor {
     /**
      * Headless batch processing method for UnifiedBatchProcessModal.
      */
-    async batchProcess(files: TFile[]): Promise<BatchResult> {
-        return this.singleImageProcessor.batchProcess(files);
+    async batchProcess(files: TFile[], options?: BatchConversionOptions): Promise<BatchResult> {
+        return this.singleImageProcessor.batchProcess(files, options);
     }
 
-    async processFile(file: TFile): Promise<BatchItemResult> {
-        return this.singleImageProcessor.processFileWithDefaults(file);
+    async processFile(file: TFile, options?: BatchConversionOptions): Promise<BatchItemResult> {
+        return this.singleImageProcessor.processFileWithDefaults(file, options);
     }
 
 }

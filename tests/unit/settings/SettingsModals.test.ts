@@ -54,3 +54,16 @@ describe("ConfirmDialog", () => {
         expect(callback).not.toHaveBeenCalled();
     });
 });
+
+it("focuses cancel and dismisses on unload", () => {
+    const owner = new AbortController();
+    const cancel = vi.fn();
+    const run = vi.fn();
+    const modal = new ConfirmDialog({} as any, "Confirm", "Body", "Run", run, cancel, owner.signal);
+    const buttons = modal.contentEl.querySelectorAll("button");
+    expect(buttons[0].autofocus).toBe(true);
+    owner.abort();
+    buttons[1].click();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(run).not.toHaveBeenCalled();
+});

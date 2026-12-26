@@ -1,3 +1,5 @@
+import { confirmAction } from "../../../src/utils/settings/confirm";
+vi.mock("../../../src/utils/settings/confirm", () => ({ confirmAction: vi.fn() }));
 import { renderSectionInHost } from "./nativeSettings";
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCaptionSettingsSection } from '../../../src/settings/sections/CaptionSettingsSection';
@@ -12,6 +14,8 @@ function makePlugin(overrides: Record<string, unknown> = {}) {
       }
     },
     saveSettings: vi.fn().mockResolvedValue(undefined),
+    persistSettings: vi.fn().mockResolvedValue(undefined),
+    settingsWriter: { isClosed: () => false, signal: new AbortController().signal },
     imageCaption: {
       refresh: vi.fn(),
       updateStyles: vi.fn(),
@@ -226,8 +230,26 @@ describe('CaptionSettingsSection', () => {
     fontSize.dispatchEvent(new Event('change', { bubbles: true }));
     expect(preview.style.fontSize).toBe('14px');
 
-    (getSetting(container, 'Reset Caption Style').querySelector('button') as HTMLButtonElement).click();
+    const button = getSetting(container, 'Reset Caption Style').querySelector('button') as HTMLButtonElement;
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    button.click();
     await flushPromises();
+    expect(plugin.settings.captions.fontSize).toBe('14px');
+    expect(refreshDisplay).not.toHaveBeenCalled();
+
+    vi.mocked(confirmAction).mockResolvedValue(true);
+    const { SaveError } = await import("../../../src/utils/settings/save-queue");
+    plugin.persistSettings.mockRejectedValueOnce(new SaveError());
+    button.click();
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(plugin.settings.captions.fontSize).toBe('14px');
+    expect(preview.style.fontSize).toBe('14px');
+    expect(refreshDisplay).not.toHaveBeenCalled();
+
+    button.click();
+    button.click();
+    await vi.waitFor(() => expect(refreshDisplay).toHaveBeenCalledOnce());
+    expect(confirmAction).toHaveBeenCalledTimes(3);
 
     expect(plugin.settings.captions.fontSize).toBe(DEFAULT_SETTINGS.captions.fontSize);
     expect(plugin.settings.captions.color).toBe(DEFAULT_SETTINGS.captions.color);

@@ -24,6 +24,7 @@ export interface ImageReferenceDecisionModalOptions {
 /** A presentation-only decision surface shared by delete, upload and download. */
 export class ImageReferenceDecisionModal extends Modal {
     private settled = false;
+    private actionRows: Setting[] = [];
     private executing = false;
     private inventory?: ReferenceInventory;
     private allowedActions: ReadonlySet<ReferenceWorkflowDecisionAction>;
@@ -179,29 +180,28 @@ export class ImageReferenceDecisionModal extends Modal {
         const container = this.contentEl.createDiv({
             cls: "image-assistant-reference-decision-actions"
         });
+        this.actionRows = [];
         for (const action of actions) {
-            new Setting(container).addButton(button => {
+            const row = new Setting(container).addButton(button => {
                 button
                     .setButtonText(t(getActionKey(action, this.options.operation)))
                     .onClick(() => {
                         void this.choose(action);
                     });
                 if (action === "all-delete-source" || action === "delete-source-only") {
-                    button.setWarning();
+                    button.setDestructive();
                 } else if (action === "clicked-keep-source" || action === "all-keep-source") {
                     button.setCta();
                 }
             });
+            this.actionRows.push(row.setDisabled(this.executing));
         }
     }
 
     private async choose(action: ReferenceWorkflowDecisionAction): Promise<void> {
         if (this.settled || this.executing || !this.allowedActions.has(action)) return;
         this.executing = true;
-        this.contentEl.querySelectorAll<HTMLButtonElement>("button")
-            .forEach(button => {
-                button.disabled = true;
-            });
+        this.actionRows.forEach(row => row.setDisabled(true));
         try {
             if (!this.inventory) this.options.onCancelLoading?.();
             if (this.dynamicInventory) {
@@ -214,10 +214,7 @@ export class ImageReferenceDecisionModal extends Modal {
         } catch (error) {
             console.error("[Image Assistant] Reference workflow decision failed:", error);
             this.executing = false;
-            this.contentEl.querySelectorAll<HTMLButtonElement>("button")
-                .forEach(button => {
-                    button.disabled = false;
-            });
+            this.actionRows.forEach(row => row.setDisabled(false));
         }
     }
 

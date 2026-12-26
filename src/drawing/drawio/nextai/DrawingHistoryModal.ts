@@ -40,11 +40,11 @@ export class DrawingHistoryModal extends Modal {
                 cls: "image-assistant-drawing-history-time",
                 text: new Date(entry.createdAt).toLocaleString()
             });
-            const button = new ButtonComponent(row).setButtonText(t("DRAWING_HISTORY_RESTORE")).buttonEl;
-            button.addEventListener("click", () => {
-                button.disabled = true;
+            const button = new ButtonComponent(row).setButtonText(t("DRAWING_HISTORY_RESTORE"));
+            button.onClick(() => {
+                button.setDisabled(true);
                 void this.restore(entry).then(() => this.close(), () => {
-                    button.disabled = false;
+                    button.setDisabled(false);
                 });
             });
         }

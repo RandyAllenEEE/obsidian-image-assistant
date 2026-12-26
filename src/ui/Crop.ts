@@ -48,7 +48,7 @@ export class Crop extends Modal {
 	private originalArrayBuffer: ArrayBuffer | null = null;
 	private sourceRevision: ImageFileRevision | null = null;
 	private saving = false;
-	private saveButton: HTMLButtonElement | null = null;
+	private saveButton: ButtonComponent | null = null;
 	private cropContainer: HTMLDivElement;
 	private selectionArea: HTMLDivElement;
 	private isDrawing = false;
@@ -214,7 +214,7 @@ export class Crop extends Modal {
 
 		// Create buttons - Move this inside modalWrapper
 		const buttonContainer = modalWrapper.createDiv('crop-modal-buttons');
-		const saveButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_SAVE")).buttonEl;
+		const saveButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_SAVE"));
 		this.saveButton = saveButton;
 		const cancelButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CANCEL")).buttonEl;
 		const resetButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_RESET")).buttonEl;
@@ -319,7 +319,7 @@ export class Crop extends Modal {
 			if (this.wasClosed || openVersion !== this.openVersion) return;
 
 			// Add button listeners
-			this.componentContainer.registerDomEvent(saveButton, 'click', () => this.saveImage());
+			this.componentContainer.registerDomEvent(saveButton.buttonEl, 'click', () => this.saveImage());
 			this.componentContainer.registerDomEvent(cancelButton, 'click', () => this.close());
 			this.componentContainer.registerDomEvent(resetButton, 'click', () => this.resetSelection());
 		} catch (error) {
@@ -866,7 +866,7 @@ export class Crop extends Modal {
 		const commitToken = this.commitGuard.beginPreparing();
 		if (!commitToken) return;
 		this.saving = true;
-		if (this.saveButton) this.saveButton.disabled = true;
+		this.saveButton?.setDisabled(true);
 		try {
 			const editCapability = await this.getEditCapability();
 			if (!this.commitGuard.isCurrent(commitToken)) return;
@@ -1065,7 +1065,7 @@ export class Crop extends Modal {
 		} finally {
 			this.saving = false;
 			if (this.saveButton && this.commitGuard.phase === 'idle') {
-				this.saveButton.disabled = false;
+				this.saveButton.setDisabled(false);
 			}
 		}
 	}

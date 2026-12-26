@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Modal, Notice, TFile, TFolder, Setting } from "obsidian";
+import { App, ConfirmationModal, Notice, TFile, TFolder, Setting } from "obsidian";
 import ImageConverterPlugin from "../../../../main";
 import {
     BatchDownloadConflictPolicy,
@@ -46,6 +46,8 @@ interface DownloadTaskOutput {
 export class DownloadMode implements IBatchMode {
     id = "download" as const;
     name = t("BATCH_MODE_DOWNLOAD");
+    private prompt?: ConfirmationModal;
+    private conflictMode?: ImageConverterPlugin["settings"]["localProcessing"]["filename"]["conflictResolution"];
     private conflictPolicy: BatchDownloadConflictPolicy | null = null;
 
     constructor(
@@ -67,6 +69,7 @@ export class DownloadMode implements IBatchMode {
         const files = discovery.items;
         const failedFiles = [...discovery.failedFiles];
         const uncertainFiles = [...discovery.uncertainFiles];
+        const useContentScan = !!this.plugin.settings.global.codeBlockImageLinkIndexing;
         const grouped = new Map<string, { url: string; origins: DownloadTaskOrigin[] }>();
         for (const file of files) {
             const links = new Map<string, "verified" | "unverified">();
@@ -74,7 +77,6 @@ export class DownloadMode implements IBatchMode {
                 const current = links.get(url);
                 if (current !== "verified") links.set(url, verification);
             };
-            const useContentScan = !!this.plugin.settings.global.codeBlockImageLinkIndexing;
 
             try {
                 if (file.extension === "canvas") {
@@ -192,6 +194,7 @@ export class DownloadMode implements IBatchMode {
     }
 
     async prepareExecution(tasks: BatchTask[]): Promise<boolean> {
+        this.conflictMode = this.plugin.settings.localProcessing?.filename?.conflictResolution ?? "increment";
         const conflictCount = tasks.filter(task => {
             const source = this.getTaskSource(task);
             return source && new Set(source.origins.map(origin => origin.targetFolder)).size > 1;
@@ -223,7 +226,8 @@ export class DownloadMode implements IBatchMode {
                     source.url,
                     destination.targetFolder,
                     task.name,
-                    destination.files[0]
+                    destination.files[0],
+                    this.conflictMode
                 );
                 if (result.success) {
                     downloads.push({ ...destination, result });
@@ -327,38 +331,26 @@ export class DownloadMode implements IBatchMode {
         }
     }
 
+    cancelPreparation() {
+        this.prompt?.close();
+    }
+
     private promptForConflictPolicy(conflictCount: number): Promise<BatchDownloadConflictPolicy | null> {
         return new Promise(resolve => {
-            const modal = new Modal(this.app);
-            let settled = false;
-            const settle = (policy: BatchDownloadConflictPolicy | null) => {
-                if (settled) return;
-                settled = true;
-                modal.close();
-                resolve(policy);
-            };
-            modal.titleEl.setText(t("BATCH_DOWNLOAD_CONFLICT_TITLE"));
-            modal.contentEl.createEl("p", {
-                text: t("BATCH_DOWNLOAD_CONFLICT_DESC", [conflictCount.toString()])
-            });
-            const buttons = modal.contentEl.createDiv("modal-button-container");
-            new ButtonComponent(buttons)
-                .setButtonText(t("BATCH_DOWNLOAD_CONFLICT_SINGLE"))
-                .onClick(() => settle("single-copy"));
-            new ButtonComponent(buttons)
-                .setButtonText(t("BATCH_DOWNLOAD_CONFLICT_FOLDER"))
-                .setCta()
-                .onClick(() => settle("per-target-folder"));
-            new ButtonComponent(buttons)
-                .setButtonText(t("MODAL_BUTTON_CANCEL"))
-                .onClick(() => settle(null));
-            modal.onClose = () => {
-                modal.contentEl.empty();
-                if (!settled) {
-                    settled = true;
-                    resolve(null);
-                }
-            };
+            let selected: BatchDownloadConflictPolicy | null = null;
+            const modal = new ConfirmationModal(this.app)
+                .setTitle(t("BATCH_DOWNLOAD_CONFLICT_TITLE"))
+                .setContent(t("BATCH_DOWNLOAD_CONFLICT_DESC", [conflictCount.toString()]))
+                .addButton(b => b.setButtonText(t("BATCH_DOWNLOAD_CONFLICT_SINGLE"))
+                    .onClick(() => { selected = "single-copy"; }))
+                .addButton(b => b.setButtonText(t("BATCH_DOWNLOAD_CONFLICT_FOLDER")).setCta()
+                    .onClick(() => { selected = "per-target-folder"; }))
+                .addButton(b => b.setButtonText(t("MODAL_BUTTON_CANCEL")).setCancel().setInitialFocus())
+                .setCloseCallback(() => {
+                    if (this.prompt === modal) this.prompt = undefined;
+                    resolve(selected);
+                });
+            this.prompt = modal;
             modal.open();
         });
     }
@@ -579,7 +571,8 @@ export class DownloadMode implements IBatchMode {
                 t("BATCH_DELETE_ZERO_DESC", [url]),
                 t("BUTTON_DELETE"),
                 () => resolve(true),
-                () => resolve(false)
+                () => resolve(false),
+                this.plugin.settingsWriter?.signal
             ).open();
         });
     }

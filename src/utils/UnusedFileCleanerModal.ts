@@ -414,7 +414,7 @@ export class UnusedFileCleanerModal extends Modal {
         // 确认删除按钮
         new ButtonComponent(buttonContainer)
             .setButtonText(t("CLEANER_BTN_CONFIRM_DELETE"))
-            .setWarning()
+            .setDestructive()
             .onClick(() => this.confirmDelete());
 
         // 取消按钮

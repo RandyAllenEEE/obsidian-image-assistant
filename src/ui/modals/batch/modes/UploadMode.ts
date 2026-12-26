@@ -22,8 +22,20 @@ export class UploadMode implements IBatchMode {
         private scope: BatchScope
     ) { }
 
+    private row?: Setting;
+    private cloud?: ImageConverterPlugin["settings"]["pasteHandling"]["cloud"];
+
+    setDisabled(disabled: boolean) {
+        this.row?.setDisabled(disabled);
+    }
+
+    async prepareExecution() {
+        this.cloud = structuredClone(this.plugin.settings.pasteHandling.cloud);
+        return true;
+    }
+
     renderSettings(container: HTMLElement): void {
-        new Setting(container)
+        this.row = new Setting(container)
             .setName(t("BATCH_UPLOAD_CONFIG"))
             .setDesc(t("BATCH_UPLOAD_DESC"))
             .addButton(b => b.setButtonText(t("MODAL_BUTTON_SETTINGS")).onClick(() => {
@@ -74,7 +86,9 @@ export class UploadMode implements IBatchMode {
         }
         try {
             if (typeof this.plugin.cloudImageHandler.uploadFileHeadless === "function") {
-                return await this.plugin.cloudImageHandler.uploadFileHeadless(file);
+                return this.cloud
+                    ? await this.plugin.cloudImageHandler.uploadFileHeadless(file, this.cloud)
+                    : await this.plugin.cloudImageHandler.uploadFileHeadless(file);
             }
             const result = await this.plugin.cloudImageHandler.batchUpload([file]);
             return result.successful[0] ?? result.skipped[0] ?? result.failed[0]
@@ -260,7 +274,8 @@ export class UploadMode implements IBatchMode {
                 t("BATCH_UPLOAD_ZERO_DESC", [files.length.toString(), names, suffix]),
                 t("BUTTON_DELETE"),
                 () => resolve(true),
-                () => resolve(false)
+                () => resolve(false),
+                this.plugin.settingsWriter?.signal
             ).open();
         });
     }

@@ -23,14 +23,15 @@ export class UploaderManager {
   uploader: PicGoUploader | PicGoCoreUploader;
   plugin: ImageConverterPlugin;
 
-  constructor(uploader: string, plugin: ImageConverterPlugin) {
+  constructor(uploader: string, plugin: ImageConverterPlugin, cloud = plugin.settings.pasteHandling.cloud) {
     this.plugin = plugin;
     const Uploader = getUploader(uploader);
     this.uploader = new Uploader(this.plugin);
+    this.uploader.settings = cloud;
   }
 
   async upload(fileList: Array<string> | Array<Image>) {
-    if (Platform.isMobileApp && !this.plugin.settings.pasteHandling.cloud.remoteServerMode) {
+    if (Platform.isMobileApp && !this.uploader.settings.remoteServerMode) {
       new Notice("Mobile App must use remote server mode.");
       throw new Error("Mobile App must use remote server mode.");
     }
@@ -50,7 +51,7 @@ export class UploaderManager {
     return res;
   }
   async uploadByClipboard(fileList?: FileList) {
-    if (Platform.isMobileApp && !this.plugin.settings.pasteHandling.cloud.remoteServerMode) {
+    if (Platform.isMobileApp && !this.uploader.settings.remoteServerMode) {
       new Notice("Mobile App must use remote server mode.");
       throw new Error("Mobile App must use remote server mode.");
     }

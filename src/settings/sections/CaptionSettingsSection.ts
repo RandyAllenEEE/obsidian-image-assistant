@@ -1,3 +1,5 @@
+import { confirmAction } from "../../utils/settings/confirm";
+import { commitSettings } from "../../utils/settings/save-queue";
 import { observe } from "../../utils/settings/lifecycle";
 import { fieldsFor, settingsOf } from "../../utils/settings/fields";
 import type { Fields } from "../../searchable-settings";
@@ -209,16 +211,42 @@ export function renderCaptionSettingsSection(
 		renderCaptionTextSetting(content, plugin, { ...options, onChange: updatePreview });
 	}
 
+	let resetting = false;
 	content.custom("SETTING_CAPTION_RESET_STYLES", "SETTING_CAPTION_RESET_STYLES_DESC", (row) => {
 		row.addExtraButton((button) =>
 			button
 				.setIcon("rotate-ccw")
 				.setTooltip(t("SETTING_CAPTION_RESET_STYLES_TOOLTIP"))
 				.onClick(observe(async () => {
-					resetVisualSettings(plugin.settings.captions);
-					updatePreview();
-					await saveCaptionSetting(plugin, "behavior");
-					refreshDisplay();
+					if (resetting || plugin.settingsWriter.isClosed()) return;
+					resetting = true;
+					button.setDisabled(true);
+					const captions = plugin.settings.captions;
+					const previous = { ...captions };
+					try {
+						const title = t("SETTING_CAPTION_RESET_STYLES");
+						const accepted = await confirmAction(plugin.app, title, t("SETTING_CAPTION_RESET_STYLES_DESC"),
+							title, t("MODAL_BUTTON_CANCEL"), plugin.settingsWriter.signal);
+						if (!accepted || plugin.settingsWriter.isClosed() || captions !== plugin.settings.captions ||
+							VISUAL_SETTING_KEYS.some(key => previous[key] !== captions[key])) return;
+						resetVisualSettings(captions);
+						const applied = { ...captions };
+						await commitSettings(undo => plugin.persistSettings(undo), () => {
+							for (const key of VISUAL_SETTING_KEYS) {
+								if (captions[key] === applied[key]) setCaptionSetting(captions, key, previous[key]);
+							}
+						});
+						if (!plugin.settingsWriter.isClosed()) {
+							refreshCaption(plugin, "behavior");
+							refreshDisplay();
+						}
+					} finally {
+						resetting = false;
+						if (!plugin.settingsWriter.isClosed()) {
+							button.setDisabled(false);
+							updatePreview();
+						}
+					}
 				}))
 		);
 	});

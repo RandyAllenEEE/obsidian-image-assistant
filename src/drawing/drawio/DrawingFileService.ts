@@ -169,12 +169,16 @@ export class DrawingFileService {
             }
         }
         if (policy === "overwrite") {
+            const modified = existing.stat.mtime;
             const confirmed = await confirmDrawingAction(
                 this.plugin.app,
                 t("DRAWING_CREATE_OVERWRITE_TITLE"),
-                t("DRAWING_CREATE_OVERWRITE_DESC", [existing.path])
+                t("DRAWING_CREATE_OVERWRITE_DESC", [existing.path]),
+                this.plugin.settingsWriter?.signal
             );
             if (!confirmed) return null;
+            if (this.plugin.app.vault.getAbstractFileByPath(path) !== existing || existing.stat.mtime !== modified)
+                throw new DrawingSaveConflictError();
             await this.plugin.app.vault.modify(existing, EMPTY_DRAWIO_SVG);
             return existing;
         }
@@ -200,12 +204,16 @@ export class DrawingFileService {
             return this.createIncrementedExport(folder, filename, data);
         }
         if (policy === "overwrite") {
+            const modified = existing.stat.mtime;
             const confirmed = await confirmDrawingAction(
                 this.plugin.app,
                 t("DRAWING_EXPORT_OVERWRITE_TITLE"),
-                t("DRAWING_EXPORT_OVERWRITE_DESC", [existing.path])
+                t("DRAWING_EXPORT_OVERWRITE_DESC", [existing.path]),
+                this.plugin.settingsWriter?.signal
             );
             if (!confirmed) return null;
+            if (this.plugin.app.vault.getAbstractFileByPath(path) !== existing || existing.stat.mtime !== modified)
+                throw new DrawingSaveConflictError();
             if (typeof data === "string") await this.plugin.app.vault.modify(existing, data);
             else await this.plugin.app.vault.modifyBinary(existing, data);
             return existing;

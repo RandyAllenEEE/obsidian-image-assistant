@@ -78,9 +78,12 @@ describe('Folder batch processing with current LocalProcessMode', () => {
     const mode = new LocalProcessMode(app, plugin, folder, 'folder');
     const { tasks } = await mode.loadTasks();
 
+    plugin.settings.operationDefaults.batchLocal.quality = 0.8;
+    await mode.prepareExecution();
+    plugin.settings.operationDefaults.batchLocal.quality = 0.6;
     const result = await mode.processTask(tasks[0]);
 
-    expect(plugin.batchImageProcessor.batchProcess).toHaveBeenCalledWith([tasks[0].source]);
+    expect(plugin.batchImageProcessor.batchProcess).toHaveBeenCalledWith([tasks[0].source], expect.objectContaining({ quality: 0.8 }));
     expect(result.success).toBe(true);
   });
 });

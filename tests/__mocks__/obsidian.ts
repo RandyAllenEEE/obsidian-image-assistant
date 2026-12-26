@@ -153,8 +153,9 @@ export class ButtonComponent {
   setIcon(_icon: string): this { return this; }
   setTooltip(_text: string): this { return this; }
   setClass(cls: string): this { this.buttonEl.classList.add(cls); return this; }
+  removeCta(): this { this.buttonEl.classList.remove('cta'); return this; }
   setCta(): this { this.buttonEl.classList.add('cta'); return this; }
-  setWarning(): this { this.buttonEl.classList.add('warning'); return this; }
+  setDestructive(): this { this.buttonEl.classList.add('warning'); return this; }
   setDisabled(disabled: boolean): this {
     this.buttonEl.disabled = disabled;
     return this;
@@ -163,6 +164,26 @@ export class ButtonComponent {
     this.buttonEl.addEventListener('click', callback);
     return this;
   }
+}
+
+class ConfirmationButton extends ButtonComponent {
+  setCancel() { return this; }
+  setInitialFocus() { this.buttonEl.autofocus = true; return this; }
+}
+
+export class ConfirmationModal extends Modal {
+  private done?: () => void;
+  setTitle(title: string) { this.titleEl.textContent = title; return this; }
+  setContent(text: string | DocumentFragment) { this.contentEl.replaceChildren(text); return this; }
+  addButton(render: (button: ConfirmationButton) => void) {
+    const button = new ConfirmationButton(this.contentEl);
+    render(button);
+    button.buttonEl.addEventListener("click", () => this.close());
+    return this;
+  }
+  setCloseCallback(done: () => void) { this.done = done; return this; }
+  close() { this.onClose(); }
+  onClose() { const done = this.done; this.done = undefined; done?.(); }
 }
 
 export class TextComponent {
@@ -202,6 +223,7 @@ export class TextComponent {
 }
 
 export class DropdownComponent {
+  setDisabled(disabled: boolean) { this.selectEl.disabled = disabled; return this; }
   selectEl: HTMLSelectElement;
   private changeCb: ((val: string) => void) | null = null;
   
@@ -268,6 +290,7 @@ export class ProgressBarComponent {
 }
 
 export class SliderComponent {
+  setDisabled(disabled: boolean) { this.sliderEl.disabled = disabled; return this; }
   getValue() { return Number(this.sliderEl.value); }
   setInstant(_instant: boolean) { return this; }
   sliderEl: HTMLInputElement;
@@ -297,6 +320,7 @@ export class SliderComponent {
 }
 
 export class ToggleComponent {
+  setDisabled(disabled: boolean) { this.toggleEl.disabled = disabled; return this; }
   toggleEl: HTMLInputElement;
   private changeCb: ((val: boolean) => void) | null = null;
   constructor(containerEl: HTMLElement) {
@@ -319,6 +343,7 @@ export class Setting {
   descEl: HTMLElement;
   controlEl: HTMLElement;
   components: any[] = [];
+  setDisabled(disabled: boolean) { this.components.forEach(c => c.setDisabled?.(disabled)); return this; }
   
   constructor(containerEl: HTMLElement) {
     this.settingEl = document.createElement('div');
@@ -352,6 +377,7 @@ export class Setting {
     this.controlEl.appendChild(el);
     const extra = {
       buttonEl: el,
+      setDisabled: (disabled: boolean) => { el.disabled = disabled; return extra; },
       setIcon: (_icon: string) => { /* no-op for tests */ return extra; },
       setTooltip: (_text: string) => { el.title = _text; return extra; },
       onClick: (handler: () => void) => { el.addEventListener('click', handler); return extra; }

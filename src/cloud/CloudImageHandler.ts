@@ -107,10 +107,9 @@ export class CloudImageHandler implements ImageHandler {
         return this.runBatchUpload(files);
     }
 
-    async uploadFileHeadless(file: TFile): Promise<BatchItemResult> {
+    async uploadFileHeadless(file: TFile, cloud = this.plugin.settings.pasteHandling.cloud): Promise<BatchItemResult> {
         const uploaderManager = this.injectedUploaderManager ?? new UploaderManager(
-            this.plugin.settings.pasteHandling.cloud.uploader,
-            this.plugin
+            cloud.uploader, this.plugin, cloud
         );
         try {
             const uploadRes = await uploaderManager.upload([{
@@ -148,7 +147,8 @@ export class CloudImageHandler implements ImageHandler {
             cancelled: false
         };
 
-        const tasks = files.map(file => async () => this.uploadFileHeadless(file));
+        const cloud = structuredClone(this.plugin.settings.pasteHandling.cloud);
+        const tasks = files.map(file => async () => this.uploadFileHeadless(file, cloud));
 
         const settled = await this.concurrentQueue.runSettled(tasks);
         settled.forEach((entry, index) => {
@@ -178,9 +178,10 @@ export class CloudImageHandler implements ImageHandler {
         url: string,
         targetFolder: string,
         suggestedName: string,
-        sourceFile: TFile
+        sourceFile: TFile,
+        conflictMode?: ImageConverterPlugin["settings"]["localProcessing"]["filename"]["conflictResolution"]
     ): Promise<DownloadResult> {
-        return this.ensureDownloader().downloadSingleImageInternal(url, targetFolder, suggestedName, sourceFile);
+        return this.ensureDownloader().downloadSingleImageInternal(url, targetFolder, suggestedName, sourceFile, conflictMode);
     }
 
     async undoDownload(result: DownloadResult): Promise<boolean> {

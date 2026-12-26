@@ -124,7 +124,7 @@ function createFixture(options: {
     const fileManager = { createUniqueBinary: vi.fn(async () => output) } as any;
     const processor = new SingleImageProcessor(app, plugin, imageProcessor, fileManager);
 
-    return { processor, source, output, trash, process, fileManager, app, imageProcessor };
+    return { processor, source, output, trash, process, fileManager, app, imageProcessor, plugin };
 }
 
 describe("SingleImageProcessor safe commit", () => {
@@ -210,4 +210,19 @@ describe("SingleImageProcessor safe commit", () => {
         expect(result.failed).toHaveLength(1);
         expect(result.failed[0].error).toBe("worker unavailable");
     });
+});
+
+it("fixes conversion options for all workers until the next batch", async () => {
+    const { plugin, processor, source, imageProcessor } = createFixture({});
+    const batch = plugin.settings.operationDefaults.batchLocal;
+    batch.quality = 0.8;
+    const received: number[] = [];
+    imageProcessor.processImageDetailed.mockImplementation(async (_file: File, _format: string, quality: number) => {
+        received.push(quality);
+        batch.quality = 0.6;
+        return { outcome: "skipped" };
+    });
+    await processor.batchProcess([source, source]);
+    await processor.batchProcess([source]);
+    expect(received).toEqual([0.8, 0.8, 0.6]);
 });

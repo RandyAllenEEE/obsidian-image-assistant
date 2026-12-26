@@ -5,80 +5,25 @@ import {
 } from "../local/VariableProcessor";
 import { t } from "../lang/helpers";
 
-export class ConfirmDialog extends Modal {
-    message: string | DocumentFragment;
-    confirmText: string;
-    callback: () => void | Promise<void>;
-    private readonly cancelCallback?: () => void;
-    private settled = false;
+import { ActionConfirmation } from "../utils/settings/confirm";
 
+export class ConfirmDialog extends ActionConfirmation {
     constructor(
         app: App,
         title: string,
         message: string | DocumentFragment,
         confirmText: string,
         callback: () => void | Promise<void>,
-        cancelCallback?: () => void
+        cancelCallback?: () => void,
+        signal?: AbortSignal
     ) {
-        super(app);
-        this.titleEl.setText(title); // Set the title text
-        this.message = message;
-        this.confirmText = confirmText;
-        this.callback = callback;
-        this.cancelCallback = cancelCallback;
-    }
-
-    onOpen() {
-        const { contentEl } = this;
-
-        // Check if the message is a string or a DocumentFragment
-        if (typeof this.message === 'string') {
-            contentEl.setText(this.message);
-        } else {
-            contentEl.empty();
-            contentEl.appendChild(this.message);
-        }
-
-        // Create a container for buttons
-        const buttonContainer = contentEl.createDiv(
-            "image-converter-confirm-modal-buttons"
-        );
-
-        // Add a Cancel button
-        new ButtonComponent(buttonContainer)
-            .setButtonText(t("MODAL_BUTTON_CANCEL"))
-            .onClick(() => {
-                if (this.settled) return;
-                this.settled = true;
-                this.cancelCallback?.();
-                this.close();
+        super(app, title, message, confirmText, t("MODAL_BUTTON_CANCEL"), accepted => {
+            if (!accepted) return cancelCallback?.();
+            void Promise.resolve().then(callback).catch(error => {
+                console.error("[Image Assistant] Confirmed action failed:", error);
+                new Notice(error instanceof Error ? error.message : String(error));
             });
-
-        // Add a Confirm button with danger styling
-        new ButtonComponent(buttonContainer)
-            .setButtonText(this.confirmText)
-            .setCta()
-            .onClick(() => {
-                if (this.settled) return;
-                this.settled = true;
-                this.close();
-                void Promise.resolve()
-                    .then(() => this.callback())
-                    .catch(error => {
-                        const message = error instanceof Error ? error.message : String(error);
-                        console.error("[Image Assistant] Confirmed action failed:", error);
-                        new Notice(message);
-                    });
-            });
-    }
-
-    onClose() {
-        if (!this.settled) {
-            this.settled = true;
-            this.cancelCallback?.();
-        }
-        const { contentEl } = this;
-        contentEl.empty();
+        }, signal);
     }
 }
 

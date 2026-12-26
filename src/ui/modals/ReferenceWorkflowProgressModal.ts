@@ -1,4 +1,4 @@
-import { Modal, Setting, ProgressBarComponent } from "obsidian";
+import { ButtonComponent, Modal, Setting, ProgressBarComponent } from "obsidian";
 import { t } from "../../lang/helpers";
 
 export type ReferenceWorkflowProgressStage =
@@ -12,7 +12,7 @@ export class ReferenceWorkflowProgressModal extends Modal {
     private stageEl: HTMLElement | null = null;
     private progress: ProgressBarComponent | null = null;
     private countEl: HTMLElement | null = null;
-    private cancelButton: HTMLButtonElement | null = null;
+    private cancelButton: ButtonComponent | null = null;
     private cancelled = false;
     private locked = false;
     private completed = false;
@@ -30,7 +30,7 @@ export class ReferenceWorkflowProgressModal extends Modal {
             button
                 .setButtonText(t("BUTTON_CANCEL"))
                 .onClick(() => this.close());
-            this.cancelButton = button.buttonEl;
+            this.cancelButton = button;
         });
     }
 
@@ -57,7 +57,7 @@ export class ReferenceWorkflowProgressModal extends Modal {
 
     lock(): void {
         this.locked = true;
-        if (this.cancelButton) this.cancelButton.disabled = true;
+        this.cancelButton?.setDisabled(true);
     }
 
     setProgress(processed: number, total: number): void {

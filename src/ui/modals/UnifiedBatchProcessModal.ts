@@ -21,7 +21,7 @@ export class UnifiedBatchProcessModal extends Modal {
 
     // UI Elements
     private contentContainer: HTMLElement;
-    private sidebarContainer: HTMLElement;
+    private modeButtons: ButtonComponent[] = [];
     private settingsContainer: HTMLElement;
     private taskListContainer: HTMLElement;
 
@@ -66,7 +66,11 @@ export class UnifiedBatchProcessModal extends Modal {
         this.reviewRenderer = new ReviewRenderer();
     }
 
+    private stop = () => this.close();
+
     onOpen() {
+        if (this.plugin.settingsWriter?.isClosed()) return this.close();
+        this.plugin.settingsWriter?.signal.addEventListener("abort", this.stop, { once: true });
         this.executionVersion++;
         this.state = 'loading';
         this.cancelRequested = false;
@@ -81,10 +85,10 @@ export class UnifiedBatchProcessModal extends Modal {
 
         // Sidebar (Mode + Settings)
         const sidebar = grid.createDiv("batch-sidebar");
-        this.sidebarContainer = sidebar;
+        this.modeButtons = [];
         this.renderModeSelector(sidebar);
         this.settingsContainer = sidebar.createDiv("batch-settings-container");
-        this.currentMode.renderSettings(this.settingsContainer);
+        this.renderModeSettings();
 
         // Main Content (Tasks / Progress / Review)
         this.contentContainer = grid.createDiv("batch-main-content");
@@ -98,12 +102,15 @@ export class UnifiedBatchProcessModal extends Modal {
     }
 
     onClose() {
+        this.plugin.settingsWriter?.signal.removeEventListener("abort", this.stop);
         if (this.batchResult) {
             this.batchResult.successful.forEach(result => this.currentMode.disposeItemResult?.(result));
             this.batchResult = null;
         }
         this.executionVersion++;
         this.state = 'closed';
+        this.currentMode.cancelPreparation?.();
+        this.setSidebarDisabled(true);
         this.cancelRequested = true;
         this.loadVersion++;
         this.contentEl.empty();
@@ -137,7 +144,7 @@ export class UnifiedBatchProcessModal extends Modal {
             container is .batch-sidebar
         */
 
-        const buttons: ButtonComponent[] = [];
+        const buttons = this.modeButtons;
         modes.forEach(m => {
             const btn = new ButtonComponent(modeContainer)
                 .setButtonText(m.name)
@@ -147,8 +154,8 @@ export class UnifiedBatchProcessModal extends Modal {
                         if (!switched) return;
                         // Update visual state
                         buttons.forEach(b => {
-                            if (b.buttonEl.innerText === m.name) b.setCta();
-                            else b.buttonEl.removeClass("mod-cta");
+                            if (b === btn) b.setCta();
+                            else b.removeCta();
                         });
                     }
                 });
@@ -166,18 +173,29 @@ export class UnifiedBatchProcessModal extends Modal {
         const newMode = this.modeMap.get(modeId);
         if (!newMode) return false;
 
+        this.currentMode.setDisabled?.(true);
         this.currentMode = newMode;
 
         // Refresh Settings
         this.settingsContainer.empty();
-        this.currentMode.renderSettings(this.settingsContainer);
+        this.renderModeSettings();
 
         // Refresh Tasks
         await this.loadTasks();
         return !this.isClosed() && this.currentMode === newMode && this.state === 'ready';
     }
 
-    private async loadTasks() {
+    private renderModeSettings() {
+        const mode = this.currentMode;
+        mode.renderSettings(this.settingsContainer, () => {
+            if (mode === this.currentMode && (this.state === "ready" || this.state === "loading"))
+                void this.loadTasks(true);
+        });
+        this.setSidebarDisabled(false);
+    }
+
+    private async loadTasks(preserveSelection = false) {
+        const deselected = new Set(preserveSelection ? this.tasks.filter(task => !task.selected).map(task => task.id) : []);
         const version = ++this.loadVersion;
         const mode = this.currentMode;
         this.state = 'loading';
@@ -195,6 +213,7 @@ export class UnifiedBatchProcessModal extends Modal {
 
             this.discovery = discovery;
             this.tasks = discovery.tasks;
+            for (const task of this.tasks) if (deselected.has(task.id)) task.selected = false;
             this.taskListContainer.empty();
             this.taskRenderer.render(this.taskListContainer, this.tasks, discovery);
             this.state = 'ready';
@@ -234,6 +253,7 @@ export class UnifiedBatchProcessModal extends Modal {
 
         const mode = this.currentMode;
         const preparationVersion = this.executionVersion;
+        const concurrency = this.plugin.settings.global.batchConcurrency;
         this.state = 'preparing';
         this.startButton.setDisabled(true);
         this.setSidebarDisabled(true);
@@ -313,7 +333,7 @@ export class UnifiedBatchProcessModal extends Modal {
                 selectedTasks,
                 task => mode.processTask(task),
                 {
-                    concurrency: this.plugin.settings.global.batchConcurrency,
+                    concurrency,
                     isCancelled: () => this.cancelRequested || !isCurrentExecution(),
                     onStart: task => {
                         if (!isCurrentExecution()) return;
@@ -407,13 +427,8 @@ export class UnifiedBatchProcessModal extends Modal {
     }
 
     private setSidebarDisabled(disabled: boolean): void {
-        if (!this.sidebarContainer) return;
-        this.sidebarContainer
-            .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-                "button, input, select, textarea"
-            )
-            .forEach(control => {
-                control.disabled = disabled;
-            });
+        this.modeButtons.forEach(button => button.setDisabled(disabled));
+        this.currentMode.setDisabled?.(disabled);
+        this.taskRenderer.setDisabled(disabled);
     }
 }

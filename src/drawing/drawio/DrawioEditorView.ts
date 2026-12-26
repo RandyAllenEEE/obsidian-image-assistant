@@ -540,16 +540,24 @@ export class DrawioEditorView extends FileView {
 
     private async overwriteExternal(): Promise<void> {
         if (!this.file || !this.port) return;
+        const file = this.file;
+        const path = file.path;
+        const port = this.port;
+        const modified = file.stat?.mtime;
         const confirmed = await confirmDrawingAction(
             this.app,
             t("DRAWING_OVERWRITE_TITLE"),
-            t("DRAWING_OVERWRITE_DESC", [this.file.path])
+            t("DRAWING_OVERWRITE_DESC", [path]),
+            this.plugin.settingsWriter?.signal
         );
-        if (!confirmed) return;
+        const stale = () => file !== this.file || file.path !== path || file.stat?.mtime !== modified ||
+            this.port !== port || this.closing || this.plugin.settingsWriter?.isClosed();
+        if (!confirmed || stale()) return;
         try {
             const snapshot = await this.captureSaveSnapshot(this.revision);
+            if (stale()) return;
             const result = await this.files.overwrite(
-                this.file,
+                file,
                 snapshot.rawXml,
                 snapshot.svg
             );

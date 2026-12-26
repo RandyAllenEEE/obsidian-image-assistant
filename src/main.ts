@@ -486,9 +486,9 @@ export default class ImageConverterPlugin extends Plugin {
     }
 
     /** Settings bindings observe the real result. Older processing commands are best effort. */
-    persistSettings(): Promise<void> {
+    persistSettings(restore?: () => void): Promise<void> {
         normalizeSettings(this.settings);
-        return this.settingsWriter.request();
+        return this.settingsWriter.request(0, restore);
     }
 
     async saveSettings(): Promise<void> {

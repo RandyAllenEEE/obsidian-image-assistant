@@ -99,18 +99,18 @@ class ImagePropertiesModal extends Modal {
             this.formScope
         );
         this.contentEl.appendChild(form.container);
-        this.formScope.registerDomEvent(form.confirmButton, "click", () => {
+        this.formScope.registerDomEvent(form.confirmButton.buttonEl, "click", () => {
             if (this.applying) return;
             const changes = form.getChanges();
             if (!changes) return;
             this.applying = true;
-            form.confirmButton.disabled = true;
+            form.confirmButton.setDisabled(true);
             void this.onApply(changes).then(result => {
                 showPropertyResult(this.app, result);
                 if (result.complete || result.fileMoved) this.close();
             }).finally(() => {
                 this.applying = false;
-                form.confirmButton.disabled = false;
+                form.confirmButton.setDisabled(false);
             });
         });
     }
@@ -128,7 +128,7 @@ function createPropertiesForm(
     scope: Component
 ): {
     container: HTMLElement;
-    confirmButton: HTMLButtonElement;
+    confirmButton: ButtonComponent;
     getChanges(): ImagePropertyChanges | null;
 } {
     const formId = `image-assistant-properties-${nextFormId++}`;
@@ -211,7 +211,8 @@ function createPropertiesForm(
     );
     container.appendChild(alignment.group);
 
-    const confirmButton = new ButtonComponent(container).buttonEl;
+    const confirm = new ButtonComponent(container);
+    const confirmButton = confirm.buttonEl;
     confirmButton.type = "button";
     confirmButton.className =
         "image-converter-contextmenu-button image-converter-contextmenu-confirm";
@@ -230,7 +231,7 @@ function createPropertiesForm(
 
     return {
         container,
-        confirmButton,
+        confirmButton: confirm,
         getChanges: () => {
             const width = readPositiveInteger(widthInput);
             const height = readPositiveInteger(heightInput);

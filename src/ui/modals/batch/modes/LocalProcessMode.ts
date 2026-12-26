@@ -1,6 +1,7 @@
 import { App, Setting, TFile, TFolder } from "obsidian";
 import ImageConverterPlugin from "../../../../main";
 import { BatchTask, BatchItemResult, BatchResult, BatchScope, BatchTaskDiscoveryResult } from "../../../../types/BatchTypes";
+import { captureBatchOptions, type BatchConversionOptions } from "../../../../local/batch/SingleImageProcessor";
 import { IBatchMode, ReviewAction } from "./IBatchMode";
 import { t } from "../../../../lang/helpers";
 import { ImageFileCollector } from "../../../../utils/batch/ImageFileCollector";
@@ -18,10 +19,31 @@ export class LocalProcessMode implements IBatchMode {
         private scope: BatchScope
     ) { }
 
-    renderSettings(container: HTMLElement): void {
+    private rows: Setting[] = [];
+    private disabled = false;
+    private options?: BatchConversionOptions;
+
+    private addRow(container: HTMLElement) {
+        const row = new Setting(container);
+        this.rows.push(row);
+        return row;
+    }
+
+    setDisabled(disabled: boolean) {
+        this.disabled = disabled;
+        this.rows.forEach(row => row.setDisabled(disabled));
+    }
+
+    async prepareExecution() {
+        this.options = captureBatchOptions(this.plugin.settings);
+        return true;
+    }
+
+    renderSettings(container: HTMLElement, refreshTasks?: () => void): void {
+        this.rows = [];
         const option = this.plugin.settings.operationDefaults.batchLocal;
 
-        new Setting(container)
+        this.addRow(container)
             .setName(t("BATCH_SETTING_TARGET_FORMAT"))
             .addDropdown(dropdown => {
                 dropdown.addOption('disabled', t("BATCH_FORMAT_ORIGINAL"));
@@ -30,12 +52,14 @@ export class LocalProcessMode implements IBatchMode {
                 dropdown.addOption('png', 'PNG');
                 dropdown.setValue(option.convertTo === "Original" ? "disabled" : option.convertTo)
                     .onChange(async (value) => {
+                        if (this.disabled) return;
                         option.convertTo = value;
+                        refreshTasks?.();
                         await this.plugin.saveSettings();
                     });
             });
 
-        new Setting(container)
+        this.addRow(container)
             .setName(t("BATCH_SETTING_QUALITY"))
             .setDesc(t("BATCH_SETTING_QUALITY_DESC"))
             .addSlider(slider => {
@@ -43,12 +67,13 @@ export class LocalProcessMode implements IBatchMode {
                     .setValue(option.quality * 100)
                     .setDynamicTooltip()
                     .onChange(async (value) => {
+                        if (this.disabled) return;
                         option.quality = value / 100;
                         await this.plugin.saveSettings();
                     });
             });
 
-        new Setting(container)
+        this.addRow(container)
             .setName(t("BATCH_SETTING_RESIZE"))
             .addDropdown(dropdown => {
                 dropdown
@@ -61,10 +86,11 @@ export class LocalProcessMode implements IBatchMode {
                     .addOption('Height', t("OPTION_RESIZE_HEIGHT"))
                     .setValue(option.resizeMode)
                     .onChange(async (value) => {
+                        if (this.disabled) return;
                         option.resizeMode = value;
-                        await this.plugin.saveSettings();
                         container.empty();
-                        this.renderSettings(container);
+                        this.renderSettings(container, refreshTasks);
+                        await this.plugin.saveSettings();
                     });
             });
 
@@ -95,7 +121,7 @@ export class LocalProcessMode implements IBatchMode {
         }
 
         if (option.resizeMode !== "None") {
-            new Setting(container)
+            this.addRow(container)
                 .setName(t("MODAL_ENLARGE_REDUCE"))
                 .addDropdown(dropdown => {
                     dropdown
@@ -105,39 +131,46 @@ export class LocalProcessMode implements IBatchMode {
                         .addOption("Auto", t("OPTION_AUTO"))
                         .setValue(option.enlargeOrReduce)
                         .onChange(async value => {
+                            if (this.disabled) return;
                             option.enlargeOrReduce = value as any;
                             await this.plugin.saveSettings();
                         });
                 });
         }
 
-        new Setting(container)
+        this.addRow(container)
             .setName(t("SETTING_SKIP_FORMATS"))
             .setDesc(t("SETTING_SKIP_FORMATS_DESC"))
             .addText(text => {
                 text.setValue(option.skipFormats)
                     .onChange(async value => {
+                        if (this.disabled) return;
                         option.skipFormats = value;
+                        refreshTasks?.();
                         await this.plugin.saveSettings();
                     });
                 text.inputEl.setAttr('spellcheck', 'false');
             });
 
-        new Setting(container)
+        this.addRow(container)
             .setName(t("SETTING_SKIP_TARGET"))
             .setDesc(t("SETTING_SKIP_TARGET_DESC"))
             .addToggle(toggle => toggle.setValue(option.skipImagesInTargetFormat).onChange(async value => {
+                if (this.disabled) return;
                 option.skipImagesInTargetFormat = value;
+                refreshTasks?.();
                 await this.plugin.saveSettings();
             }));
+        this.setDisabled(this.disabled);
     }
 
     private addNumberSetting(container: HTMLElement, name: string, value: number, onChange: (value: number) => Promise<void>): void {
-        new Setting(container)
+        this.addRow(container)
             .setName(name)
             .addText(text => {
                 text.setValue(String(value))
                     .onChange(async rawValue => {
+                        if (this.disabled) return;
                         await onChange(parseInt(rawValue, 10) || 0);
                     });
                 text.inputEl.setAttr('spellcheck', 'false');
@@ -146,11 +179,12 @@ export class LocalProcessMode implements IBatchMode {
 
     async loadTasks(): Promise<BatchTaskDiscoveryResult> {
         const tasks: BatchTask[] = [];
+        const filter = { ...this.plugin.settings.operationDefaults.batchLocal };
         const resolver = new BatchScopeResolver(this.app, this.plugin);
         const discovery = await resolver.collectLocalAssets(this.scope, this.target);
         const files = this.filterProcessableFiles(
             discovery.items,
-            resolver.getImageCollector()
+            resolver.getImageCollector(), filter
         );
 
         for (const file of files) {
@@ -171,12 +205,12 @@ export class LocalProcessMode implements IBatchMode {
         };
     }
 
-    private filterProcessableFiles(files: TFile[], collector: ImageFileCollector): TFile[] {
+    private filterProcessableFiles(files: TFile[], collector: ImageFileCollector, filter = this.plugin.settings.operationDefaults.batchLocal): TFile[] {
         const {
             convertTo,
             skipFormats: batchSkipFormats,
             skipImagesInTargetFormat
-        } = this.plugin.settings.operationDefaults.batchLocal;
+        } = filter;
         const isKeepOriginalFormat = convertTo === 'disabled' || convertTo === 'Original';
         const skipFormats = collector.parseSkipFormats(batchSkipFormats);
 
@@ -195,9 +229,9 @@ export class LocalProcessMode implements IBatchMode {
         try {
             const file = task.source as TFile;
             if (typeof this.plugin.batchImageProcessor.processFile === "function") {
-                return await this.plugin.batchImageProcessor.processFile(file);
+                return await this.plugin.batchImageProcessor.processFile(file, this.options);
             }
-            const result = await this.plugin.batchImageProcessor.batchProcess([file]);
+            const result = await this.plugin.batchImageProcessor.batchProcess([file], this.options);
             return result.successful[0] ?? result.skipped[0] ?? result.failed[0]
                 ?? { status: "failed", success: false, item: file, error: t("MSG_UNKNOWN_ERROR") };
         } catch (e) {

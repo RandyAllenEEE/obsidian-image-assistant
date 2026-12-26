@@ -2655,7 +2655,9 @@ export class ImageAnnotationModal extends Modal {
 			objects.slice(1).forEach(obj => this.canvas.remove(obj));
 			this.canvas.requestRenderAll();
 			this.saveState(); // IMPORTANT: Save the cleared state
-			}
+			},
+			undefined,
+			this.plugin.settingsWriter?.signal
 		).open();
 	}
 
