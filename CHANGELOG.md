@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.0.1 - 2026-12-26
+
+- Use native settings and secret selectors for OCR and Next AI.
+- Use native controls for cropping, annotation, batch processing, renaming and drawing tools.
+- Choose cleanup folders from the vault and navigate annotation colors, backgrounds and presets with the keyboard.
+- Requires Obsidian Desktop 1.13.4 or later.
+
+The release's `licenses-and-source.zip` contains licenses, notices and verified corresponding source for the bundled HEIC decoder.
+
 ## 7.0.0 - 2026-12-17
 
 - Search caption, layout, OCR, drawing and image processing options in Obsidian.

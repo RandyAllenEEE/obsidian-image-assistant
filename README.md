@@ -22,6 +22,10 @@
 
 ---
 
+## What's New in v7.0.1
+
+Use Obsidian controls for OCR, drawing, cropping, annotation and batch operations. Choose cleanup folders from the vault and navigate annotation colors, backgrounds and presets with the keyboard.
+
 ## What's New in v7.0.0
 
 Use native settings search for captions, OCR, drawings and image processing. Table captions respect width and alignment. Captions hide while editing image source, and rapid drawing changes no longer close a re-enabled editor. Existing settings and secret references are preserved.
