@@ -32,6 +32,7 @@ export function renderNative(container: HTMLElement, build: (fields: Fields) => 
                 t.inputEl.type = "number";
                 t.setValue(String(value)).onChange(() => change(t.inputEl.valueAsNumber));
             }); break;
+            case "folder":
             case "text": row.addText(t => t.setPlaceholder(c.placeholder ?? "").setValue(String(value)).onChange(change)); break;
             default: throw new Error("Unhandled SDK control: " + c.type);
         }

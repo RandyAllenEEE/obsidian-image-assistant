@@ -38,7 +38,7 @@ export function renderCleanerSettingsSection(
 	fieldsFor(settingsContentWrapper, settingsOf(plugin)).field({
 		name: "SETTING_CLEANER_BASE_PATH",
 		desc: "SETTING_CLEANER_BASE_PATH_DESC",
-		control: { type: "text", placeholder: "attachments" },
+		control: { type: "folder", placeholder: "attachments" },
 		path: "cleanerSettings.basePath"
 	});
 
@@ -70,7 +70,7 @@ export function renderCleanerSettingsSection(
 		fieldsFor(settingsContentWrapper, settingsOf(plugin)).field({
 			name: "SETTING_CLEANER_CUSTOM_PATH",
 			desc: "SETTING_CLEANER_CUSTOM_PATH_DESC",
-			control: { type: "text", placeholder: ".trash" },
+			control: { type: "folder", placeholder: ".trash" },
 			path: "cleanerSettings.customTrashPath"
 		});
 	}
