@@ -524,7 +524,8 @@ export class ImageAnnotationModal extends Modal {
 		grayScaleRow.createSpan('image-converter-annotation-tool-row-label').setText(t("LABEL_ANNOTATION_GRAYSCALE") + ":");
 		const grayScaleSwatches = grayScaleRow.createDiv('image-converter-annotation-tool-swatches-container');
 		grayScaleColors.forEach(color => {
-			const swatch = grayScaleSwatches.createDiv('color-swatch preset');
+			const swatch = new ButtonComponent(grayScaleSwatches).setClass("color-swatch").setClass("preset").buttonEl;
+			swatch.setAttribute("aria-label", color);
 			swatch.style.backgroundColor = color;
 			swatch.setAttribute('title', color);
 			this.componentContainer.registerDomEvent(swatch, 'click', () => updateObjectColor(color));
@@ -535,7 +536,8 @@ export class ImageAnnotationModal extends Modal {
 		paletteRow.createSpan('image-converter-annotation-tool-row-label').setText(t("LABEL_ANNOTATION_PALETTE") + ":");
 		const paletteSwatches = paletteRow.createDiv('image-converter-annotation-tool-swatches-container');
 		paletteColors.forEach(color => {
-			const swatch = paletteSwatches.createDiv('color-swatch preset');
+			const swatch = new ButtonComponent(paletteSwatches).setClass("color-swatch").setClass("preset").buttonEl;
+			swatch.setAttribute("aria-label", color);
 			swatch.style.backgroundColor = color;
 			swatch.setAttribute('title', color);
 			this.componentContainer.registerDomEvent(swatch, 'click', () => updateObjectColor(color));
@@ -553,7 +555,8 @@ export class ImageAnnotationModal extends Modal {
 		dominantRow.createSpan('image-converter-annotation-tool-row-label').setText(t("LABEL_ANNOTATION_DOMINANT") + ":");
 		const dominantSwatches = dominantRow.createDiv('image-converter-annotation-tool-swatches-container');
 		colorPairs.forEach(pair => {
-			const dominantSwatch = dominantSwatches.createDiv('color-swatch dominant');
+			const dominantSwatch = new ButtonComponent(dominantSwatches).setClass("color-swatch").setClass("dominant").buttonEl;
+			dominantSwatch.setAttribute("aria-label", pair.dominant);
 			dominantSwatch.style.backgroundColor = pair.dominant;
 			dominantSwatch.setAttribute('title', pair.dominant);
 			this.componentContainer.registerDomEvent(dominantSwatch, 'click', () => updateObjectColor(pair.dominant));
@@ -564,7 +567,8 @@ export class ImageAnnotationModal extends Modal {
 		complementaryRow.createSpan('image-converter-annotation-tool-row-label').setText('180:');
 		const complementarySwatches = complementaryRow.createDiv('image-converter-annotation-tool-swatches-container');
 		colorPairs.forEach(pair => {
-			const complementarySwatch = complementarySwatches.createDiv('color-swatch complementary');
+			const complementarySwatch = new ButtonComponent(complementarySwatches).setClass("color-swatch").setClass("complementary").buttonEl;
+			complementarySwatch.setAttribute("aria-label", pair.complementary);
 			complementarySwatch.style.backgroundColor = pair.complementary;
 			complementarySwatch.setAttribute('title', pair.complementary);
 			this.componentContainer.registerDomEvent(complementarySwatch, 'click', () => {
@@ -921,8 +925,10 @@ export class ImageAnnotationModal extends Modal {
 
 		// Create 3 preset buttons
 		for (let i = 0; i < 3; i++) {
-			const presetButton = presetContainer.createDiv(`preset-button preset-${i + 1}`);
-			presetButton.createDiv('image-converter-annotation-tool-preset-color');
+			const presetButton = new ButtonComponent(presetContainer)
+				.setClass("preset-button").setClass("preset-" + (i + 1)).buttonEl;
+			presetButton.setAttribute("aria-label", (i + 1) + " · " + t("TOOLTIP_ANNOTATION_SAVE_LOAD_PRESET"));
+			presetButton.createSpan('image-converter-annotation-tool-preset-color');
 			presetButton.createSpan('preset-number').setText(`${i + 1}`);
 
 			this.componentContainer.registerDomEvent(presetButton, 'click', (e) => {
@@ -2392,30 +2398,31 @@ export class ImageAnnotationModal extends Modal {
 		this.backgroundDropdown.style.display = 'none';
 
 		this.backgroundOptions.forEach(option => {
-			const item = this.backgroundDropdown!.createDiv('background-option');
+			const item = new ButtonComponent(this.backgroundDropdown!).setClass("background-option").buttonEl;
+			item.setAttribute("aria-label", t("LABEL_ANNOTATION_BACKGROUND") + " · " + option);
 
 			switch (option) {
 				case 'transparent': {
-					item.createDiv('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
+					item.createSpan('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
 						<rect x="0" y="0" width="50" height="50" fill="#ccc"/>
 						<rect x="50" y="50" width="50" height="50" fill="#ccc"/>
 					</svg>`;
 					break;
 				}
 				case 'grid': {
-					item.createDiv('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
+					item.createSpan('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
 						<path d="M0 0 L100 0 M0 50 L100 50 M50 0 L50 100" stroke="#000" stroke-width="10"/>
 					</svg>`;
 					break;
 				}
 				case 'dots': {
-					item.createDiv('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
+					item.createSpan('option-icon').innerHTML = `<svg viewBox="0 0 100 100" width="20" height="20">
 						<circle cx="50" cy="50" r="10"/>
 					</svg>`;
 					break;
 				}
 				default: {
-					const preview = item.createDiv('color-preview');
+					const preview = item.createSpan('color-preview');
 					preview.style.backgroundColor = option;
 				}
 			}
@@ -2511,7 +2518,7 @@ export class ImageAnnotationModal extends Modal {
 		this.currentBackground = type;
 
 		// Update UI
-		const buttons = this.modalEl.querySelectorAll('.background-controls .image-converter-annotation-tool-button-group button');
+		const buttons = this.modalEl.querySelectorAll('.background-dropdown .background-option');
 		buttons.forEach(btn => btn.removeClass('is-active'));
 		buttons[this.backgroundOptions.indexOf(type)]?.addClass('is-active');
 	}

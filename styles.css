@@ -371,6 +371,7 @@
 }
 
 .image-converter-annotation-tool-image-annotation-modal .preset-button {
+    box-shadow: none;
     display: flex;
     padding: 4px 8px;
     border: 1px solid var(--background-modifier-border);
@@ -523,6 +524,8 @@
 }
 
 .image-converter-annotation-tool-image-annotation-modal .color-swatch {
+    padding: 0;
+    box-shadow: none;
     width: 24px;
     height: 24px;
     border-radius: 4px;

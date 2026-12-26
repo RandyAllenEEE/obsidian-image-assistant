@@ -305,6 +305,10 @@ describe('ImageAnnotation — 16.2–16.11 Behaviors (integration-lite)', () => 
       presetButtons = (modal as any).contentEl.querySelectorAll('.image-converter-annotation-tool-preset-buttons .preset-button');
     }
     expect(presetButtons.length).toBeGreaterThan(0);
+    for (const button of presetButtons) {
+      expect(button.tagName).toBe("BUTTON");
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+    }
     const evt = new MouseEvent('click', { bubbles: true }); Object.defineProperty(evt, 'shiftKey', { get: () => true });
     (presetButtons[0] as HTMLElement).dispatchEvent(evt);
     expect(plugin.settings.annotationPresets.drawing[0]).toBeTruthy();
