@@ -1,7 +1,8 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { describe, expect, it, vi } from 'vitest';
 import { renderCloudSettingsSection } from '../../../src/settings/sections/CloudSettingsSection';
 import { DEFAULT_SETTINGS } from '../../../src/settings/defaults';
-import type { ImageAssistantSettings, SettingsUIState } from '../../../src/settings/types';
+import type { ImageAssistantSettings } from '../../../src/settings/types';
 
 function makeSettings(): ImageAssistantSettings {
   const settings = structuredClone(DEFAULT_SETTINGS);
@@ -11,18 +12,6 @@ function makeSettings(): ImageAssistantSettings {
   return settings;
 }
 
-function makeUIState(): SettingsUIState {
-  return {
-    pasteHandlingSectionCollapsed: false,
-    imageAlignmentSectionCollapsed: false,
-    imageCaptionSectionCollapsed: false,
-    cleanerSectionCollapsed: false,
-    ocrSectionCollapsed: false,
-    drawingSectionCollapsed: false,
-    nextAiSectionCollapsed: false,
-    otherSectionCollapsed: false
-  };
-}
 
 describe('CloudSettingsSection', () => {
   it('exposes and saves the common paste cursor and filename filters', async () => {
@@ -35,7 +24,7 @@ describe('CloudSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCloudSettingsSection)(container, plugin, vi.fn());
 
     const cursorSelect = Array.from(container.querySelectorAll('select'))
       .find(select => Array.from(select.options).some(option => option.value === 'front')) as HTMLSelectElement;
@@ -56,10 +45,10 @@ describe('CloudSettingsSection', () => {
     settings.pasteHandling.mode = 'disabled';
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, {
+    renderSectionInHost(renderCloudSettingsSection)(container, {
       settings,
       saveSettings: vi.fn().mockResolvedValue(undefined)
-    } as any, makeUIState(), vi.fn());
+    } as any, vi.fn());
 
     expect(container.querySelector('input[type="text"]')).toBeNull();
     expect(container.querySelectorAll('select')).toHaveLength(1);
@@ -75,7 +64,7 @@ describe('CloudSettingsSection', () => {
     const refreshDisplay = vi.fn();
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, plugin, makeUIState(), refreshDisplay);
+    renderSectionInHost(renderCloudSettingsSection)(container, plugin, refreshDisplay);
 
     const remoteModeToggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(remoteModeToggle).toBeTruthy();
@@ -99,7 +88,7 @@ describe('CloudSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCloudSettingsSection)(container, plugin, vi.fn());
 
     const toggles = Array.from(container.querySelectorAll('input[type="checkbox"]'));
     expect(toggles).toHaveLength(3);
@@ -116,7 +105,7 @@ describe('CloudSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCloudSettingsSection)(container, plugin, vi.fn());
 
     const widthInput = Array.from(container.querySelectorAll('input[type="text"]'))
       .find(input => (input as HTMLInputElement).value === '640') as HTMLInputElement;
@@ -129,9 +118,13 @@ describe('CloudSettingsSection', () => {
     heightInput.dispatchEvent(new Event('change', { bubbles: true }));
     await Promise.resolve();
 
+    expect(settings.pasteHandling.cloud.imageSizeWidth).toBe(640);
+    expect(settings.pasteHandling.cloud.imageSizeHeight).toBe(480);
+    expect(plugin.saveSettings).not.toHaveBeenCalled();
+    widthInput.value = "";
+    widthInput.dispatchEvent(new Event("change", { bubbles: true }));
     expect(settings.pasteHandling.cloud.imageSizeWidth).toBeUndefined();
-    expect(settings.pasteHandling.cloud.imageSizeHeight).toBeUndefined();
-    expect(plugin.saveSettings).toHaveBeenCalledTimes(2);
+    expect(plugin.saveSettings).toHaveBeenCalledOnce();
   });
 
   it('keeps a height-only intent so upload can convert it using intrinsic ratio', async () => {
@@ -145,7 +138,7 @@ describe('CloudSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCloudSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCloudSettingsSection)(container, plugin, vi.fn());
     const heightInput = Array.from(container.querySelectorAll('input[type="text"]'))
       .find(input => (input as HTMLInputElement).placeholder === 'e.g. 600') as HTMLInputElement;
     heightInput.value = '300';

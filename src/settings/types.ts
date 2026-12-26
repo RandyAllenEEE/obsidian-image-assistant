@@ -69,17 +69,6 @@ export type FolderDestinationType = "DEFAULT" | "ROOT" | "CURRENT" | "SUBFOLDER"
 export type ResizeMode = "None" | "Fit" | "Fill" | "Scale" | "LongestEdge" | "ShortestEdge" | "Width" | "Height";
 export type EnlargeReduce = "Always" | "Reduce" | "Enlarge" | "Auto";
 
-export interface SettingsUIState {
-    pasteHandlingSectionCollapsed: boolean;
-    drawingSectionCollapsed: boolean;
-    nextAiSectionCollapsed: boolean;
-    imageAlignmentSectionCollapsed: boolean;
-    imageCaptionSectionCollapsed: boolean;
-    cleanerSectionCollapsed: boolean;
-    ocrSectionCollapsed: boolean;
-    otherSectionCollapsed: boolean;
-}
-
 export interface NextAiDrawingSettings {
     enabled: boolean;
     serviceUrl: string;

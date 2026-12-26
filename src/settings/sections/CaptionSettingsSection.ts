@@ -1,12 +1,11 @@
 import { observe } from "../../utils/settings/lifecycle";
 import { fieldsFor, settingsOf } from "../../utils/settings/fields";
-import { rows, type Target } from "../../setting-rows";
-import { createSettingsList } from "../settings-list";
-import { Notice, Setting, setIcon } from "obsidian";
+import type { Fields } from "../../searchable-settings";
+import { Notice, type Setting } from "obsidian";
 import type ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
 import { DEFAULT_SETTINGS } from "../defaults";
-import type { CaptionSettings, SettingsUIState } from "../types";
+import type { CaptionSettings } from "../types";
 
 type CaptionTextKey =
 	| "skipExtensions"
@@ -40,20 +39,11 @@ const VISUAL_SETTING_KEYS = [
 ] as const satisfies readonly (keyof CaptionSettings)[];
 
 export function renderCaptionSettingsSection(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
-	settingsUIState: SettingsUIState,
 	refreshDisplay: () => void
 ): void {
-	const onChange = async (value: boolean) => {
-		plugin.settings.captions.enabled = value;
-		await saveCaptionSetting(plugin, "behavior");
-		refreshDisplay();
-		if (!value) new Notice(t("NOTICE_IMAGE_CAPTION_DISABLED"), 2000);
-	};
-	let content: Target;
-	if ("field" in containerEl) {
-		content = containerEl;
+	const content = containerEl;
 		fieldsFor(containerEl, settingsOf(plugin)).field({
 			name: "SETTING_IMG_CAPTION_SECTION",
 			control: { type: "toggle" },
@@ -65,45 +55,12 @@ export function renderCaptionSettingsSection(
 				if (!value) new Notice(t("NOTICE_IMAGE_CAPTION_DISABLED"), 2000);
 			}
 		});
-	} else {
-		const section = createSettingsList(containerEl).createDiv("image-converter-settings-section");
-		section.addClass("image-caption-settings-section");
-		const legacyBody = section.createDiv("settings-section-content");
-		content = legacyBody;
-
-		const header = new Setting(section)
-			.setName(t("SETTING_IMG_CAPTION_SECTION"))
-			.setHeading()
-			.addToggle((toggle) => toggle.setValue(plugin.settings.captions.enabled).onChange(observe(onChange)));
-
-		section.prepend(header.settingEl);
-		header.settingEl.addClass("settings-section-header", "assistant-settings-section-header");
-		header.settingEl.style.cursor = "pointer";
-		const chevronContainer = header.nameEl.createSpan("settings-chevron-container");
-		chevronContainer.style.marginRight = "8px";
-		const chevronIcon = chevronContainer.createDiv();
-		header.nameEl.prepend(chevronContainer);
-		const updateChevron = () => {
-			setIcon(chevronIcon, settingsUIState.imageCaptionSectionCollapsed ? "chevron-right" : "chevron-down");
-			legacyBody.style.display = settingsUIState.imageCaptionSectionCollapsed ? "none" : "block";
-		};
-		updateChevron();
-		header.settingEl.onclick = (event) => {
-			if ((event.target as HTMLElement).closest(".checkbox-container")) return;
-			settingsUIState.imageCaptionSectionCollapsed = !settingsUIState.imageCaptionSectionCollapsed;
-			updateChevron();
-		};
-	}
-	if (!plugin.settings.captions.enabled) {
-		if (!("field" in content)) content.empty();
-		return;
-	}
+	if (!plugin.settings.captions.enabled) return;
 
 	let drawPreview: (() => void) | undefined;
-	if ("field" in content)
-		content.onHide(() => {
-			drawPreview = undefined;
-		});
+	content.onHide(() => {
+		drawPreview = undefined;
+	});
 	const updatePreview = () => drawPreview?.();
 	renderCaptionToggleSetting(content, plugin, {
 		key: "showInReadingMode",
@@ -144,7 +101,7 @@ export function renderCaptionSettingsSection(
 		refreshMode: "behavior"
 	});
 
-	rows(content).custom("SETTING_CAPTION_PREVIEW", "SETTING_CAPTION_PREVIEW_DESC", (setting) => {
+	content.custom("SETTING_CAPTION_PREVIEW", "SETTING_CAPTION_PREVIEW_DESC", (setting) => {
 		drawPreview = renderCaptionPreview(setting, plugin);
 	});
 
@@ -252,7 +209,7 @@ export function renderCaptionSettingsSection(
 		renderCaptionTextSetting(content, plugin, { ...options, onChange: updatePreview });
 	}
 
-	rows(content).custom("SETTING_CAPTION_RESET_STYLES", "SETTING_CAPTION_RESET_STYLES_DESC", (row) => {
+	content.custom("SETTING_CAPTION_RESET_STYLES", "SETTING_CAPTION_RESET_STYLES_DESC", (row) => {
 		row.addExtraButton((button) =>
 			button
 				.setIcon("rotate-ccw")
@@ -288,7 +245,7 @@ function refreshCaption(plugin: ImageConverterPlugin, refreshMode: CaptionRefres
 }
 
 function renderCaptionTextSetting(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
 	options: {
 		key: CaptionTextKey;
@@ -299,7 +256,7 @@ function renderCaptionTextSetting(
 		onChange?: () => void;
 	}
 ): void {
-	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+	fieldsFor(containerEl, settingsOf(plugin)).field({
 		name: options.nameKey,
 		desc: options.descKey,
 		control: { type: "text", placeholder: options.placeholder },
@@ -310,7 +267,7 @@ function renderCaptionTextSetting(
 }
 
 function renderCaptionDropdownSetting(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
 	options: {
 		key: CaptionDropdownKey;
@@ -321,7 +278,7 @@ function renderCaptionDropdownSetting(
 		onChange?: () => void;
 	}
 ): void {
-	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+	fieldsFor(containerEl, settingsOf(plugin)).field({
 		name: options.nameKey,
 		desc: options.descKey,
 		control: { type: "dropdown", options: options.options },
@@ -332,7 +289,7 @@ function renderCaptionDropdownSetting(
 }
 
 function renderCaptionToggleSetting(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
 	options: {
 		key: CaptionToggleKey;
@@ -340,7 +297,7 @@ function renderCaptionToggleSetting(
 		descKey: Parameters<typeof t>[0];
 	}
 ): void {
-	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+	fieldsFor(containerEl, settingsOf(plugin)).field({
 		name: options.nameKey,
 		desc: options.descKey,
 		control: { type: "toggle" },
@@ -350,11 +307,11 @@ function renderCaptionToggleSetting(
 }
 
 function renderCaptionOpacitySetting(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
 	onChange: () => void
 ): void {
-	fieldsFor(rows(containerEl), settingsOf(plugin)).field({
+	fieldsFor(containerEl, settingsOf(plugin)).field({
 		name: "SETTING_CAPTION_OPACITY",
 		desc: "SETTING_CAPTION_OPACITY_DESC",
 		control: { type: "slider", min: 0, max: 1, step: 0.05 },
@@ -367,11 +324,11 @@ function renderCaptionOpacitySetting(
 }
 
 function renderCaptionMaxLinesSetting(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
 	onChange: () => void
 ): void {
-	rows(containerEl).custom("SETTING_CAPTION_MAX_LINES", undefined, (setting) => {
+	containerEl.custom("SETTING_CAPTION_MAX_LINES", undefined, (setting) => {
 		const updateDescription = (value: number) =>
 			setting.setDesc(
 				value === 0

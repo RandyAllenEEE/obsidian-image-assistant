@@ -1,4 +1,4 @@
-import {
+import { ButtonComponent, TextComponent,
     App,
     Component,
     Modal,
@@ -184,13 +184,13 @@ function createPropertiesForm(
     const dimensionInputs = ownerDocument.createElement("div");
     dimensionInputs.className = "image-converter-contextmenu-dimension-inputs";
     const widthInput = createNumberInput(
-        ownerDocument,
+        dimensionInputs,
         `${formId}-width`,
         model.width,
         t("PLACEHOLDER_WIDTH")
     );
     const heightInput = createNumberInput(
-        ownerDocument,
+        dimensionInputs,
         `${formId}-height`,
         model.height,
         t("PLACEHOLDER_HEIGHT")
@@ -211,14 +211,13 @@ function createPropertiesForm(
     );
     container.appendChild(alignment.group);
 
-    const confirmButton = ownerDocument.createElement("button");
+    const confirmButton = new ButtonComponent(container).buttonEl;
     confirmButton.type = "button";
     confirmButton.className =
         "image-converter-contextmenu-button image-converter-contextmenu-confirm";
     confirmButton.title = t("BUTTON_APPLY");
     confirmButton.setAttribute("aria-label", t("BUTTON_APPLY"));
     setIcon(confirmButton, "check");
-    container.appendChild(confirmButton);
     controls.push(confirmButton);
 
     for (const control of controls) {
@@ -266,13 +265,12 @@ function createTextInput(
     className: string
 ): { group: HTMLElement; input: HTMLInputElement } {
     const group = createGroup(ownerDocument, iconName, labelText, id);
-    const input = ownerDocument.createElement("input");
+    const input = new TextComponent(group).inputEl;
     input.type = "text";
     input.id = id;
     input.value = value;
     input.placeholder = placeholder;
     input.className = className;
-    group.appendChild(input);
     container.appendChild(group);
     return { group, input };
 }
@@ -297,12 +295,12 @@ function createGroup(
 }
 
 function createNumberInput(
-    ownerDocument: Document,
+    dimensionInputs: HTMLElement,
     id: string,
     value: number | null,
     placeholder: string
 ): HTMLInputElement {
-    const input = ownerDocument.createElement("input");
+    const input = new TextComponent(dimensionInputs).inputEl;
     input.type = "number";
     input.min = "1";
     input.id = id;
@@ -335,7 +333,7 @@ function createAlignmentControl(
         { id: "right", icon: "align-right", title: t("ALIGN_RIGHT") }
     ];
     for (const option of options) {
-        const button = ownerDocument.createElement("button");
+        const button = new ButtonComponent(buttonContainer).buttonEl;
         button.type = "button";
         button.className = "image-converter-alignment-button";
         button.classList.toggle("active", alignment === option.id);
@@ -354,7 +352,6 @@ function createAlignmentControl(
             }
         });
         buttons.push(button);
-        buttonContainer.appendChild(button);
     }
     group.appendChild(buttonContainer);
     return { group, getAlignment: () => alignment };

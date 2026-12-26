@@ -15,6 +15,18 @@ describe("ReferenceWorkflowProgressModal", () => {
         expect(modal.signal.aborted).toBe(true);
     });
 
+    it("shows determinate progress and clamps over-counts", () => {
+        const modal = new ReferenceWorkflowProgressModal(fakeApp() as any);
+        modal.onOpen();
+        modal.setProgress(0, 0);
+        expect(modal.contentEl.querySelector("progress")).toBeNull();
+        modal.setProgress(1, 4);
+        expect(modal.contentEl.querySelector("progress")?.value).toBe(25);
+        modal.setProgress(5, 4);
+        expect(modal.contentEl.querySelector("progress")?.value).toBe(100);
+        modal.onClose();
+    });
+
     it("refuses to close after the first write until the workflow finishes", () => {
         const modal = new ReferenceWorkflowProgressModal(fakeApp() as any);
         modal.onOpen();

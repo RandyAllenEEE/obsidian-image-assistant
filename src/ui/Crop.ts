@@ -1,4 +1,4 @@
-import { App, Component, Modal, Notice, TFile } from 'obsidian';
+import { SliderComponent, TextComponent, ButtonComponent, App, Component, Modal, Notice, TFile } from 'obsidian';
 import { t } from '../lang/helpers';
 import {
 	finalizeCanvasImageOutput,
@@ -69,6 +69,7 @@ export class Crop extends Modal {
 	private currentAspectRatio: number | null = null;
 
 	private currentRotation = 0;
+	private syncRotation?: () => void;
 	private isFlippedX = false;
 	private isFlippedY = false;
 
@@ -213,10 +214,10 @@ export class Crop extends Modal {
 
 		// Create buttons - Move this inside modalWrapper
 		const buttonContainer = modalWrapper.createDiv('crop-modal-buttons');
-		const saveButton = buttonContainer.createEl('button', { text: t("BUTTON_CROP_SAVE") });
+		const saveButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_SAVE")).buttonEl;
 		this.saveButton = saveButton;
-		const cancelButton = buttonContainer.createEl('button', { text: t("BUTTON_CANCEL") });
-		const resetButton = buttonContainer.createEl('button', { text: t("BUTTON_CROP_RESET") });
+		const cancelButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CANCEL")).buttonEl;
+		const resetButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_RESET")).buttonEl;
 
 		// Add aspect ratio controls
 		const aspectRatioContainer = modalHeader.createDiv('aspect-ratio-controls');
@@ -235,10 +236,7 @@ export class Crop extends Modal {
 			{ name: '16:9', ratio: 16 / 9, label: '16:9' },
 			{ name: '4:3', ratio: 4 / 3, label: '4:3' },
 		].forEach(({ name, ratio, label }) => {
-			const button = ratioButtonsContainer.createEl('button', {
-				text: label,
-				cls: 'aspect-ratio-button'
-			});
+			const button = new ButtonComponent(ratioButtonsContainer).setButtonText(label).setClass("aspect-ratio-button").buttonEl;
 
 			this.componentContainer.registerDomEvent(button, 'click', () => {
 				// Remove active class from all buttons
@@ -271,24 +269,22 @@ export class Crop extends Modal {
 		// Create custom ratio inputs
 		const customRatioContainer = aspectRatioContainer.createDiv('custom-ratio-container');
 
-		const widthInput = customRatioContainer.createEl('input', {
-			type: 'number',
-			placeholder: 'W',
-			cls: 'custom-ratio-input'
-		});
+		const widthInput = new TextComponent(customRatioContainer).setPlaceholder("W").inputEl;
+		widthInput.type = "number";
+		widthInput.addClass("custom-ratio-input");
+		widthInput.setAttribute("aria-label", "W");
 
 		customRatioContainer.createEl('span', { text: ':' });
 
-		const heightInput = customRatioContainer.createEl('input', {
-			type: 'number',
-			placeholder: 'H',
-			cls: 'custom-ratio-input'
-		});
+		const heightInput = new TextComponent(customRatioContainer).setPlaceholder("H").inputEl;
+		heightInput.type = "number";
+		heightInput.addClass("custom-ratio-input");
+		heightInput.setAttribute("aria-label", "H");
 
 		// Function to update custom ratio
 		const updateCustomRatio = () => {
-			const width = parseFloat(widthInput.value);
-			const height = parseFloat(heightInput.value);
+			const width = widthInput.valueAsNumber;
+			const height = heightInput.valueAsNumber;
 
 			if (width > 0 && height > 0) {
 				// Remove active class from preset buttons
@@ -467,32 +463,20 @@ export class Crop extends Modal {
 		// Rotation controls
 		const rotateContainer = transformControls.createDiv({ cls: 'rotate-container' });
 
-		const rotateLeftBtn = rotateContainer.createEl('button', {
-			cls: 'transform-button',
-			text: '↺',
-			attr: { title: t("TOOLTIP_CROP_ROTATE_CCW") }
-		});
+		const rotateLeftBtn = new ButtonComponent(rotateContainer).setButtonText('↺').setClass("transform-button").buttonEl;
+		rotateLeftBtn.title = t("TOOLTIP_CROP_ROTATE_CCW");
 
-		const rotateRightBtn = rotateContainer.createEl('button', {
-			cls: 'transform-button',
-			text: '↻',
-			attr: { title: t("TOOLTIP_CROP_ROTATE_CW") }
-		});
+		const rotateRightBtn = new ButtonComponent(rotateContainer).setButtonText('↻').setClass("transform-button").buttonEl;
+		rotateRightBtn.title = t("TOOLTIP_CROP_ROTATE_CW");
 
 		// Flip controls
 		const flipContainer = transformControls.createDiv({ cls: 'flip-container' });
 
-		const flipHorizontalBtn = flipContainer.createEl('button', {
-			cls: 'transform-button',
-			text: '↔',
-			attr: { title: t("TOOLTIP_CROP_FLIP_H") }
-		});
+		const flipHorizontalBtn = new ButtonComponent(flipContainer).setButtonText('↔').setClass("transform-button").buttonEl;
+		flipHorizontalBtn.title = t("TOOLTIP_CROP_FLIP_H");
 
-		const flipVerticalBtn = flipContainer.createEl('button', {
-			cls: 'transform-button',
-			text: '↕',
-			attr: { title: t("TOOLTIP_CROP_FLIP_V") }
-		});
+		const flipVerticalBtn = new ButtonComponent(flipContainer).setButtonText('↕').setClass("transform-button").buttonEl;
+		flipVerticalBtn.title = t("TOOLTIP_CROP_FLIP_V");
 
 		// Add event listeners
 		this.componentContainer.registerDomEvent(rotateLeftBtn, 'click', () => this.rotate(-90));
@@ -502,7 +486,8 @@ export class Crop extends Modal {
 	}
 
 	private rotate(degrees: number) {
-		this.currentRotation = (this.currentRotation + degrees) % 360;
+		this.currentRotation = (this.currentRotation + degrees + 360) % 360;
+		this.syncRotation?.();
 		this.applyTransforms();
 	}
 
@@ -531,18 +516,15 @@ export class Crop extends Modal {
 			cls: 'rotation-value'
 		});
 
-		const rotationSlider = rotationContainer.createEl('input', {
-			type: 'range',
-			cls: 'slider rotation-slider',
-			attr: {
-				min: '0',
-				max: '360',
-				value: '0',
-				// disabled: 'true'
-			}
-		});
+		const rotationSlider = new SliderComponent(rotationContainer)
+			.setLimits(0, 360, 1).setInstant(true).setValue(this.currentRotation);
+		rotationSlider.sliderEl.addClass("rotation-slider");
+		rotationSlider.sliderEl.setAttribute("aria-label", t("LABEL_CROP_ROTATION"));
+		this.syncRotation = () => {
+			rotationSlider.setValue(this.currentRotation);
+			rotationValue.textContent = this.currentRotation + "°";
+		};
 
-		// Zoom controls
 		const zoomContainer = controlsContainer.createDiv({ cls: 'control-group zoom-controls' });
 		zoomContainer.createEl('span', { text: t("LABEL_CROP_ZOOM") + ": ", cls: 'control-label' });
 
@@ -551,26 +533,18 @@ export class Crop extends Modal {
 			cls: 'zoom-value'
 		});
 
-		const zoomSlider = zoomContainer.createEl('input', {
-			type: 'range',
-			cls: 'slider zoom-slider',
-			attr: {
-				min: String(this.MIN_ZOOM * 100),
-				max: String(this.MAX_ZOOM * 100),
-				value: '100'
-			}
-		});
+		const zoomSlider = new SliderComponent(zoomContainer)
+			.setLimits(this.MIN_ZOOM * 100, this.MAX_ZOOM * 100, 1).setInstant(true).setValue(this.zoom * 100);
+		zoomSlider.sliderEl.addClass("zoom-slider");
+		zoomSlider.sliderEl.setAttribute("aria-label", t("LABEL_CROP_ZOOM"));
 
-		// Add event listeners
-		this.componentContainer.registerDomEvent(rotationSlider, 'input', (e: Event) => {
-			const value = parseInt((e.target as HTMLInputElement).value);
+		rotationSlider.onChange(value => {
 			this.currentRotation = value;
 			rotationValue.textContent = `${value}°`;
 			this.applyTransforms();
 		});
 
-		this.componentContainer.registerDomEvent(zoomSlider, 'input', (e: Event) => {
-			const value = parseInt((e.target as HTMLInputElement).value);
+		zoomSlider.onChange(value => {
 			this.zoom = value / 100;
 			zoomValue.textContent = `${value}%`;
 			this.applyTransforms();
@@ -587,7 +561,7 @@ export class Crop extends Modal {
 
 				if (newZoom !== this.zoom) {
 					this.zoom = newZoom;
-					zoomSlider.value = String(this.zoom * 100);
+					zoomSlider.setValue(Math.round(this.zoom * 100));
 					zoomValue.textContent = `${Math.round(this.zoom * 100)}%`;
 					this.applyTransforms();
 				}

@@ -1,4 +1,4 @@
-import { Setting } from "obsidian";
+import { ToggleComponent, Setting } from "obsidian";
 import { BatchDiscoveryDiagnostics, BatchTask } from "../../../../types/BatchTypes";
 import { t } from "../../../../lang/helpers";
 
@@ -34,7 +34,7 @@ export class TaskRenderer {
         }
 
         const listHeader = container.createDiv("batch-list-header");
-        let masterToggle: any = null;
+        let masterToggle: ToggleComponent | undefined;
 
         new Setting(listHeader)
             .setName(t("BATCH_ITEMS_FOUND", [tasks.length.toString()]))
@@ -54,21 +54,17 @@ export class TaskRenderer {
         this.renderListItems(tasks, masterToggle);
     }
 
-    private renderListItems(tasks: BatchTask[], masterToggle?: any) {
+    private renderListItems(tasks: BatchTask[], masterToggle?: ToggleComponent) {
         this.listScrollContainer.empty();
         tasks.forEach(task => {
             const item = this.listScrollContainer.createDiv("batch-task-item");
 
-            const checkbox = item.createEl("input", { type: "checkbox" });
-            checkbox.checked = task.selected;
-            checkbox.onclick = () => {
-                task.selected = checkbox.checked;
-                // Sync master toggle
-                if (masterToggle) {
-                    const allSelected = tasks.every(t => t.selected);
-                    masterToggle.setValue(allSelected);
-                }
-            };
+            const toggle = new ToggleComponent(item).setValue(task.selected);
+            toggle.toggleEl.setAttribute("aria-label", task.name);
+            toggle.onChange(selected => {
+                task.selected = selected;
+                masterToggle?.setValue(tasks.every(t => t.selected));
+            });
 
             const labelInfo = item.createDiv("batch-item-info");
             labelInfo.createDiv({ text: task.name, cls: "batch-item-name" });

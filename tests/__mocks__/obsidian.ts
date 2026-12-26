@@ -232,7 +232,44 @@ export class DropdownComponent {
   }
 }
 
+export class ColorComponent {
+  readonly inputEl: HTMLInputElement;
+  constructor(host: HTMLElement) {
+    this.inputEl = host.createEl("input", { type: "color" });
+  }
+  getValue() { return this.inputEl.value; }
+  setValue(color: string) { this.inputEl.value = color; return this; }
+  onChange(handler: (color: string) => void) {
+    this.inputEl.addEventListener("input", () => handler(this.getValue()));
+    return this;
+  }
+}
+
+export class TextAreaComponent {
+  readonly inputEl: HTMLTextAreaElement;
+  constructor(host: HTMLElement) { this.inputEl = host.createEl("textarea"); }
+  setPlaceholder(text: string) { this.inputEl.placeholder = text; return this; }
+  setValue(text: string) { this.inputEl.value = text; return this; }
+  getValue() { return this.inputEl.value; }
+  onChange(handler: (text: string) => void) {
+    this.inputEl.addEventListener("change", () => handler(this.getValue()));
+    return this;
+  }
+}
+
+export class ProgressBarComponent {
+  readonly progress: HTMLProgressElement;
+  constructor(host: HTMLElement) {
+    this.progress = host.createEl("progress");
+    this.progress.max = 100;
+  }
+  setValue(value: number) { this.progress.value = value; return this; }
+  getValue() { return this.progress.value; }
+}
+
 export class SliderComponent {
+  getValue() { return Number(this.sliderEl.value); }
+  setInstant(_instant: boolean) { return this; }
   sliderEl: HTMLInputElement;
   private changeCb: ((val: number) => void) | null = null;
   

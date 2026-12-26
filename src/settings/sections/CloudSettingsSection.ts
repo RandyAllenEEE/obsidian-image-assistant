@@ -1,104 +1,46 @@
 import { observe } from "../../utils/settings/lifecycle";
 import { fieldsFor, settingsOf } from "../../utils/settings/fields";
-import { rows, type Target } from "../../setting-rows";
-import { createSettingsList } from "../settings-list";
-import { Notice, Setting, setIcon } from "obsidian";
+import type { Fields } from "../../searchable-settings";
+import { Notice } from "obsidian";
 import ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
-import { PasteHandlingMode, SettingsUIState } from "../types";
+import { PasteHandlingMode } from "../types";
 
 export function renderCloudSettingsSection(
-	containerEl: Target,
+	containerEl: Fields,
 	plugin: ImageConverterPlugin,
-	settingsUIState: SettingsUIState,
 	refreshDisplay: () => void
-): Target {
+): Fields {
 	const onChange = async (value: PasteHandlingMode) => {
 		plugin.settings.pasteHandling.mode = value;
 		await plugin.saveSettings();
 		refreshDisplay(); // Re-render to show/hide cloud settings
 	};
-	let contentWrapper: Target;
-	if ("field" in containerEl) {
-		contentWrapper = containerEl;
-		containerEl.field(
-			"SETTING_PASTE_MODE_HEADER",
-			undefined,
-			{
-				type: "dropdown",
-				options: {
-					local: t("SETTING_PASTE_MODE_LOCAL"),
-					cloud: t("SETTING_PASTE_MODE_CLOUD"),
-					disabled: t("SETTING_PASTE_MODE_DISABLED")
-				}
-			},
-			() => plugin.settings.pasteHandling.mode,
-			onChange,
-			["PicGo", "PicList", "AVIF", "FFmpeg", t("TAB_CONVERSION")]
-		);
-	} else {
-		// --- Paste Handling Settings Section ---
-		const pasteHandlingSection = createSettingsList(containerEl).createDiv("image-converter-settings-section");
-		pasteHandlingSection.addClass("paste-handling-settings-section");
-
-		// Add Section Header with Dropdown
-		const header = new Setting(pasteHandlingSection)
-			.setName(t("SETTING_PASTE_MODE_HEADER") || "Image Processing")
-			.setHeading()
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption("local", t("SETTING_PASTE_MODE_LOCAL"))
-					.addOption("cloud", t("SETTING_PASTE_MODE_CLOUD"))
-					.addOption("disabled", t("SETTING_PASTE_MODE_DISABLED"))
-					.setValue(plugin.settings.pasteHandling.mode)
-					.onChange(onChange)
-			);
-		header.settingEl.addClass("settings-section-header", "assistant-settings-section-header");
-		header.settingEl.style.cursor = "pointer";
-
-		// Add Chevron Icon
-		const chevronContainer = header.nameEl.createSpan("settings-chevron-container");
-		chevronContainer.style.marginRight = "8px";
-		const chevronIcon = chevronContainer.createDiv();
-		// Prepend chevron
-		header.nameEl.prepend(chevronContainer);
-
-		// Content Wrapper
-		const legacyBody = pasteHandlingSection.createDiv("settings-section-content");
-		contentWrapper = legacyBody;
-
-		// Function to update chevron state
-		const updateChevron = () => {
-			if (settingsUIState.pasteHandlingSectionCollapsed) {
-				setIcon(chevronIcon, "chevron-right");
-				legacyBody.style.display = "none";
-			} else {
-				setIcon(chevronIcon, "chevron-down");
-				legacyBody.style.display = "block";
+	const contentWrapper = containerEl;
+	containerEl.field(
+		"SETTING_PASTE_MODE_HEADER",
+		undefined,
+		{
+			type: "dropdown",
+			options: {
+				local: t("SETTING_PASTE_MODE_LOCAL"),
+				cloud: t("SETTING_PASTE_MODE_CLOUD"),
+				disabled: t("SETTING_PASTE_MODE_DISABLED")
 			}
-		};
-
-		// Initial State
-		updateChevron();
-
-		// Click handler for collapse/expand
-		header.settingEl.onclick = (e) => {
-			// Prevent collapse when clicking the dropdown
-			if ((e.target as HTMLElement).closest(".dropdown")) return;
-
-			settingsUIState.pasteHandlingSectionCollapsed = !settingsUIState.pasteHandlingSectionCollapsed;
-			updateChevron();
-		};
-	}
+		},
+		() => plugin.settings.pasteHandling.mode,
+		onChange,
+		["PicGo", "PicList", "AVIF", "FFmpeg", t("TAB_CONVERSION")]
+	);
 	if (plugin.settings.pasteHandling.mode !== "disabled") {
-		fieldsFor(rows(contentWrapper), settingsOf(plugin)).field({
+		fieldsFor(contentWrapper, settingsOf(plugin)).field({
 			name: "SETTING_PASTE_CURSOR_LOC",
 			desc: "SETTING_PASTE_CURSOR_LOC_DESC",
 			control: { type: "dropdown", options: { front: t("SETTING_CURSOR_FRONT"), back: t("SETTING_CURSOR_BACK") } },
 			path: "pasteHandling.cursorLocation"
 		});
 
-		fieldsFor(rows(contentWrapper), settingsOf(plugin)).field({
+		fieldsFor(contentWrapper, settingsOf(plugin)).field({
 			name: "SETTING_NEVER_PROCESS",
 			desc: "SETTING_NEVER_PROCESS_DESC",
 			control: { type: "text" },
@@ -108,10 +50,9 @@ export function renderCloudSettingsSection(
 
 	// --- Cloud Upload Settings (only show when cloud mode is selected) ---
 	if (plugin.settings.pasteHandling.mode === "cloud") {
-		const cloudSettingsContainer =
-			"field" in contentWrapper ? contentWrapper : contentWrapper.createDiv("cloud-settings-container");
+		const cloudSettingsContainer = contentWrapper;
 
-		rows(cloudSettingsContainer).field(
+		cloudSettingsContainer.field(
 			"SETTING_REMOTE_SERVER_MODE",
 			"SETTING_REMOTE_SERVER_MODE_DESC",
 			{ type: "toggle" },
@@ -127,7 +68,7 @@ export function renderCloudSettingsSection(
 		);
 
 		// Uploader Type
-		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+		fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 			name: "SETTING_UPLOADER_NAME",
 			desc: "SETTING_UPLOADER_DESC",
 			control: {
@@ -147,7 +88,7 @@ export function renderCloudSettingsSection(
 			plugin.settings.pasteHandling.cloud.uploader === "PicGo" ||
 			plugin.settings.pasteHandling.cloud.uploader === "PicList"
 		) {
-			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 				name: "SETTING_UPLOAD_SERVER_NAME",
 				desc: "SETTING_UPLOAD_SERVER_DESC",
 				control: { type: "text", placeholder: t("PLACEHOLDER_UPLOAD_SERVER") },
@@ -155,7 +96,7 @@ export function renderCloudSettingsSection(
 			});
 
 			if (plugin.settings.pasteHandling.cloud.uploader === "PicList") {
-				fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+				fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 					name: "SETTING_DELETE_SERVER_NAME",
 					desc: "SETTING_DELETE_SERVER_DESC",
 					control: { type: "text", placeholder: t("PLACEHOLDER_DELETE_SERVER") },
@@ -166,7 +107,7 @@ export function renderCloudSettingsSection(
 
 		// Show PicGo-Core path for PicGo-Core
 		if (plugin.settings.pasteHandling.cloud.uploader === "PicGo-Core") {
-			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 				name: "SETTING_PICGO_CORE_PATH_NAME",
 				desc: "SETTING_PICGO_CORE_PATH_DESC",
 				control: { type: "text", placeholder: t("PLACEHOLDER_PICGO_CORE_PATH") },
@@ -175,7 +116,7 @@ export function renderCloudSettingsSection(
 		}
 
 		// --- Cloud Link Format Setting ---
-		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+		fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 			name: "LABEL_CLOUD_LINK_FORMAT",
 			desc: "DESC_CLOUD_LINK_FORMAT",
 			control: {
@@ -186,7 +127,7 @@ export function renderCloudSettingsSection(
 		});
 
 		// Image Size Settings
-		rows(cloudSettingsContainer).custom(
+		cloudSettingsContainer.custom(
 			"SETTING_IMG_SIZE_SOURCE_NAME",
 			"SETTING_IMG_SIZE_SOURCE_DESC",
 			(row) => {
@@ -204,26 +145,28 @@ export function renderCloudSettingsSection(
 			}
 		);
 
-		// Only show width/height inputs when using 'settings' mode
+		// An empty dimension preserves intrinsic scaling. Number controls cannot represent an empty value.
 		if (plugin.settings.pasteHandling.cloud.imageSizeSource === "settings") {
-			rows(cloudSettingsContainer).field(
+			cloudSettingsContainer.field(
 				"SETTING_IMG_WIDTH",
 				"SETTING_IMG_WIDTH_DESC",
-				{ type: "text", placeholder: t("PLACEHOLDER_IMG_WIDTH") },
+				{ type: "text", placeholder: t("PLACEHOLDER_IMG_WIDTH"), validate: validateDimension },
 				() => plugin.settings.pasteHandling.cloud.imageSizeWidth?.toString() || "",
 				async (value) => {
-					plugin.settings.pasteHandling.cloud.imageSizeWidth = parseOptionalDimension(value);
+					if (validateDimension(value)) return;
+					plugin.settings.pasteHandling.cloud.imageSizeWidth = value.trim() ? Number(value.trim()) : undefined;
 					await plugin.saveSettings();
 				}
 			);
 
-			rows(cloudSettingsContainer).field(
+			cloudSettingsContainer.field(
 				"SETTING_IMG_HEIGHT",
 				"SETTING_IMG_HEIGHT_DESC",
-				{ type: "text", placeholder: t("PLACEHOLDER_IMG_HEIGHT") },
+				{ type: "text", placeholder: t("PLACEHOLDER_IMG_HEIGHT"), validate: validateDimension },
 				() => plugin.settings.pasteHandling.cloud.imageSizeHeight?.toString() || "",
 				async (value) => {
-					plugin.settings.pasteHandling.cloud.imageSizeHeight = parseOptionalDimension(value);
+					if (validateDimension(value)) return;
+					plugin.settings.pasteHandling.cloud.imageSizeHeight = value.trim() ? Number(value.trim()) : undefined;
 					await plugin.saveSettings();
 				}
 			);
@@ -231,13 +174,13 @@ export function renderCloudSettingsSection(
 
 		// Network Image Settings
 		if (plugin.settings.pasteHandling.cloud.remoteServerMode) {
-			rows(cloudSettingsContainer).custom(
+			cloudSettingsContainer.custom(
 				"SETTING_WORK_ON_NETWORK",
 				"SETTING_WORK_ON_NETWORK_REMOTE_DISABLED_DESC",
 				() => {}
 			);
 		} else {
-			rows(cloudSettingsContainer).field(
+			cloudSettingsContainer.field(
 				"SETTING_WORK_ON_NETWORK",
 				"SETTING_WORK_ON_NETWORK_DESC",
 				{ type: "toggle" },
@@ -259,7 +202,7 @@ export function renderCloudSettingsSection(
 			!plugin.settings.pasteHandling.cloud.remoteServerMode &&
 			plugin.settings.pasteHandling.cloud.workOnNetWork
 		) {
-			fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+			fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 				name: "SETTING_NETWORK_BLACKLIST",
 				desc: "SETTING_NETWORK_BLACKLIST_DESC",
 				control: { type: "textarea", placeholder: t("PLACEHOLDER_NETWORK_BLACKLIST") },
@@ -268,7 +211,7 @@ export function renderCloudSettingsSection(
 		}
 
 		// Apply Image Settings
-		fieldsFor(rows(cloudSettingsContainer), settingsOf(plugin)).field({
+		fieldsFor(cloudSettingsContainer, settingsOf(plugin)).field({
 			name: "SETTING_APPLY_IMAGE",
 			desc: "SETTING_APPLY_IMAGE_DESC",
 			control: { type: "toggle" },
@@ -278,9 +221,10 @@ export function renderCloudSettingsSection(
 	return contentWrapper;
 }
 
-function parseOptionalDimension(value: string): number | undefined {
+function validateDimension(value: string): string | undefined {
 	const trimmed = value.trim();
-	if (!/^\d+$/.test(trimmed)) return undefined;
-	const parsed = Number(trimmed);
-	return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, 100_000) : undefined;
+	if (!trimmed) return;
+	if (!/^\d+$/.test(trimmed) || Number(trimmed) < 1 || Number(trimmed) > 100_000) {
+		return t("SETTING_OPTIONAL_DIMENSION");
+	}
 }

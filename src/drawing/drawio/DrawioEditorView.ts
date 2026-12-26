@@ -1,4 +1,4 @@
-import { FileView, Notice, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { ButtonComponent, FileView, Notice, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import type ImageConverterPlugin from "../../main";
 import { getErrorMessage } from "../../utils/ErrorUtils";
 import {
@@ -326,31 +326,23 @@ export class DrawioEditorView extends FileView {
 
     private renderShell(): void {
         const toolbar = this.contentEl.createDiv("image-assistant-drawing-toolbar");
-        const saveButton = toolbar.createEl("button", {
-            cls: "clickable-icon image-assistant-drawing-save",
-            attr: { "aria-label": t("DRAWING_SAVE") }
-        });
+        const saveButton = new ButtonComponent(toolbar).setClass("clickable-icon").setClass("image-assistant-drawing-save").buttonEl;
+        saveButton.setAttribute("aria-label", t("DRAWING_SAVE"));
         setIcon(saveButton, "save");
         saveButton.addEventListener("click", () => this.saveFromUi());
-        const exportButton = toolbar.createEl("button", {
-            cls: "clickable-icon image-assistant-drawing-export",
-            attr: { "aria-label": t("DRAWING_EXPORT_ACTION") }
-        });
+        const exportButton = new ButtonComponent(toolbar).setClass("clickable-icon").setClass("image-assistant-drawing-export").buttonEl;
+        exportButton.setAttribute("aria-label", t("DRAWING_EXPORT_ACTION"));
         setIcon(exportButton, "download");
         exportButton.addEventListener("click", () => new DrawingExportModal(
             this.app,
             format => this.exportDrawing(format)
         ).open());
-        this.chatToggle = toolbar.createEl("button", {
-            cls: "clickable-icon image-assistant-drawing-chat-toggle",
-            attr: { "aria-label": t("DRAWING_TOGGLE_NEXT_AI") }
-        });
+        this.chatToggle = new ButtonComponent(toolbar).setClass("clickable-icon").setClass("image-assistant-drawing-chat-toggle").buttonEl;
+        this.chatToggle.setAttribute("aria-label", t("DRAWING_TOGGLE_NEXT_AI"));
         setIcon(this.chatToggle, "sparkles");
         this.chatToggle.addEventListener("click", () => this.setChatCollapsed(!this.chatCollapsed));
-        const historyButton = toolbar.createEl("button", {
-            cls: "clickable-icon image-assistant-drawing-history",
-            attr: { "aria-label": t("DRAWING_HISTORY_TITLE") }
-        });
+        const historyButton = new ButtonComponent(toolbar).setClass("clickable-icon").setClass("image-assistant-drawing-history").buttonEl;
+        historyButton.setAttribute("aria-label", t("DRAWING_HISTORY_TITLE"));
         setIcon(historyButton, "history");
         historyButton.addEventListener("click", () => new DrawingHistoryModal(
             this.app,
@@ -501,11 +493,11 @@ export class DrawioEditorView extends FileView {
         banner.empty();
         banner.style.display = "flex";
         banner.createSpan({ text: t("DRAWING_CONFLICT_MESSAGE") });
-        const reload = banner.createEl("button", { text: t("DRAWING_CONFLICT_RELOAD") });
+        const reload = new ButtonComponent(banner).setButtonText(t("DRAWING_CONFLICT_RELOAD")).buttonEl;
         reload.addEventListener("click", () => void this.reloadExternal());
-        const copy = banner.createEl("button", { text: t("DRAWING_CONFLICT_COPY") });
+        const copy = new ButtonComponent(banner).setButtonText(t("DRAWING_CONFLICT_COPY")).buttonEl;
         copy.addEventListener("click", () => void this.saveConflictCopy());
-        const overwrite = banner.createEl("button", { text: t("DRAWING_CONFLICT_OVERWRITE") });
+        const overwrite = new ButtonComponent(banner).setButtonText(t("DRAWING_CONFLICT_OVERWRITE")).buttonEl;
         overwrite.addEventListener("click", () => void this.overwriteExternal());
     }
 

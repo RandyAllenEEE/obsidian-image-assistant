@@ -1,4 +1,4 @@
-import { Modal, Setting } from "obsidian";
+import { Modal, Setting, ProgressBarComponent } from "obsidian";
 import { t } from "../../lang/helpers";
 
 export type ReferenceWorkflowProgressStage =
@@ -10,6 +10,7 @@ export type ReferenceWorkflowProgressStage =
 /** Small lifecycle surface shown while a reference workflow awaits I/O. */
 export class ReferenceWorkflowProgressModal extends Modal {
     private stageEl: HTMLElement | null = null;
+    private progress: ProgressBarComponent | null = null;
     private countEl: HTMLElement | null = null;
     private cancelButton: HTMLButtonElement | null = null;
     private cancelled = false;
@@ -39,6 +40,7 @@ export class ReferenceWorkflowProgressModal extends Modal {
             this.abortController.abort();
         }
         this.stageEl = null;
+        this.progress = null;
         this.countEl = null;
         this.cancelButton = null;
         this.contentEl.empty();
@@ -60,6 +62,12 @@ export class ReferenceWorkflowProgressModal extends Modal {
 
     setProgress(processed: number, total: number): void {
         if (!this.countEl) return;
+        if (total > 0) {
+            this.progress ??= new ProgressBarComponent(this.contentEl);
+            this.progress.setValue(Math.max(0, Math.min(100, processed * 100 / total)));
+        } else {
+            this.progress?.setValue(0);
+        }
         this.countEl.setText(total > 0
             ? t("REFERENCE_WORKFLOW_PROGRESS_COUNT", [
                 processed.toString(),

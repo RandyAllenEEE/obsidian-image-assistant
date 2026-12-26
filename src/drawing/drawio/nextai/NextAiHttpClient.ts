@@ -349,10 +349,7 @@ export class NextAiHttpClient {
 
     private async getSecret(id: string): Promise<string> {
         if (!id.trim()) return "";
-        const storage = (this.plugin.app as typeof this.plugin.app & {
-            secretStorage?: { getSecret(secretId: string): string | Promise<string | null> | null };
-        }).secretStorage;
-        if (!storage) throw new Error("Obsidian Secret Storage is unavailable.");
+        const storage = this.plugin.app.secretStorage;
         return (await storage.getSecret(id.trim()))?.trim() ?? "";
     }
 }

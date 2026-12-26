@@ -156,10 +156,9 @@ export class AvailableVariablesModal extends Modal {
 
                     // Highlight search term in the content
                     const nameCell = row.createEl("td", { cls: "variable-name" });
-                    const copyButton = nameCell.createEl("button", {
-                        cls: "variable-copy-button",
-                        attr: { type: "button", title: t("TOOLTIP_COPY_VARIABLE") }
-                    });
+                    const copyButton = new ButtonComponent(nameCell).setClass("variable-copy-button").buttonEl;
+                    copyButton.type = "button";
+                    copyButton.title = t("TOOLTIP_COPY_VARIABLE");
                     this.renderHighlightedText(copyButton, variable.name, searchTerm);
 
                     const descCell = row.createEl("td", { cls: "variable-description" });

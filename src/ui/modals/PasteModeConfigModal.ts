@@ -1,4 +1,4 @@
-import { App, Modal, Notice } from "obsidian";
+import { ButtonComponent, App, Modal, Notice } from "obsidian";
 import type ImageAssistantPlugin from "../../main";
 import { t } from "../../lang/helpers";
 
@@ -28,23 +28,15 @@ export class PasteModeConfigModal extends Modal {
         buttonContainer.style.marginTop = "20px";
 
         // 选项1：本地模式
-        const localBtn = buttonContainer.createEl("button", {
-            text: t("MODAL_PASTE_MODE_LOCAL"),
-            cls: "mod-cta"
-        });
+        const localBtn = new ButtonComponent(buttonContainer).setButtonText(t("MODAL_PASTE_MODE_LOCAL")).setClass("mod-cta").buttonEl;
         localBtn.onclick = () => this.setPasteMode("local");
 
         // 选项2：图床模式
-        const cloudBtn = buttonContainer.createEl("button", {
-            text: t("MODAL_PASTE_MODE_CLOUD"),
-            cls: "mod-cta"
-        });
+        const cloudBtn = new ButtonComponent(buttonContainer).setButtonText(t("MODAL_PASTE_MODE_CLOUD")).setClass("mod-cta").buttonEl;
         cloudBtn.onclick = () => this.setPasteMode("cloud");
 
         // 选项3：恢复全局设置
-        const resetBtn = buttonContainer.createEl("button", {
-            text: t("MODAL_PASTE_MODE_GLOBAL")
-        });
+        const resetBtn = new ButtonComponent(buttonContainer).setButtonText(t("MODAL_PASTE_MODE_GLOBAL")).buttonEl;
         resetBtn.onclick = () => this.removePasteMode();
     }
 

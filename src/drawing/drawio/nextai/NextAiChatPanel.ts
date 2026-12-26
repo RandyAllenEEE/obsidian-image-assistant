@@ -3,7 +3,7 @@ import {
     isToolUIPart,
     type UIMessage
 } from "ai";
-import { Notice, setIcon } from "obsidian";
+import { ButtonComponent, TextAreaComponent, Notice, setIcon } from "obsidian";
 import type ImageConverterPlugin from "../../../main";
 import type { DrawioEditorView } from "../DrawioEditorView";
 import type { DrawingAiAttachment } from "../DrawioTypes";
@@ -59,10 +59,8 @@ export class NextAiChatPanel {
 
         const header = containerEl.createDiv("image-assistant-drawing-chat-header");
         header.createEl("strong", { text: "Next AI Draw.io" });
-        const collapse = header.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_COLLAPSE") }
-        });
+        const collapse = new ButtonComponent(header).setClass("clickable-icon").buttonEl;
+        collapse.setAttribute("aria-label", t("NEXT_AI_COLLAPSE"));
         setIcon(collapse, "panel-right-close");
         collapse.addEventListener("click", onCollapse);
 
@@ -84,43 +82,34 @@ export class NextAiChatPanel {
             fileInput.value = "";
             void this.addFiles(files);
         });
-        const attachButton = attachmentActions.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_ATTACH_FILE"), type: "button" }
-        });
+        const attachButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
+        attachButton.setAttribute("aria-label", t("NEXT_AI_ATTACH_FILE"));
+        attachButton.type = "button";
         setIcon(attachButton, "paperclip");
         attachButton.addEventListener("click", () => fileInput.click());
-        this.urlButton = attachmentActions.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_ATTACH_URL"), type: "button" }
-        });
+        this.urlButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
+        this.urlButton.setAttribute("aria-label", t("NEXT_AI_ATTACH_URL"));
+        this.urlButton.type = "button";
         setIcon(this.urlButton, "link");
         this.urlButton.addEventListener("click", () => void this.addUrl());
-        const canvasButton = attachmentActions.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_ATTACH_CANVAS"), type: "button" }
-        });
+        const canvasButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
+        canvasButton.setAttribute("aria-label", t("NEXT_AI_ATTACH_CANVAS"));
+        canvasButton.type = "button";
         setIcon(canvasButton, "scan");
         canvasButton.addEventListener("click", () => void this.addCanvas());
-        const templateButton = attachmentActions.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_TEMPLATES"), type: "button" }
-        });
+        const templateButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
+        templateButton.setAttribute("aria-label", t("NEXT_AI_TEMPLATES"));
+        templateButton.type = "button";
         setIcon(templateButton, "bookmark-plus");
         templateButton.addEventListener("click", () => this.openTemplates());
-        const recentButton = attachmentActions.createEl("button", {
-            cls: "clickable-icon",
-            attr: { "aria-label": t("NEXT_AI_RECENT_CHATS"), type: "button" }
-        });
+        const recentButton = new ButtonComponent(attachmentActions).setClass("clickable-icon").buttonEl;
+        recentButton.setAttribute("aria-label", t("NEXT_AI_RECENT_CHATS"));
+        recentButton.type = "button";
         setIcon(recentButton, "messages-square");
         recentButton.addEventListener("click", () => void this.openRecentChats());
-        this.inputEl = composer.createEl("textarea", {
-            attr: {
-                placeholder: t("NEXT_AI_PLACEHOLDER"),
-                rows: "3",
-                "aria-label": t("NEXT_AI_MESSAGE")
-            }
-        });
+        this.inputEl = new TextAreaComponent(composer).setPlaceholder(t("NEXT_AI_PLACEHOLDER")).inputEl;
+        this.inputEl.rows = 3;
+        this.inputEl.setAttribute("aria-label", t("NEXT_AI_MESSAGE"));
         this.inputEl.addEventListener("keydown", event => {
             const shortcut = this.plugin.settings.drawing.drawio.nextAi.sendShortcut;
             const shouldSend = event.key === "Enter"
@@ -152,16 +141,13 @@ export class NextAiChatPanel {
             void this.addFiles(files);
         });
         const actions = composer.createDiv("image-assistant-drawing-chat-actions");
-        const clearButton = actions.createEl("button", { text: t("NEXT_AI_CLEAR") });
+        const clearButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_CLEAR")).buttonEl;
         clearButton.addEventListener("click", () => void this.clear());
-        this.retryButton = actions.createEl("button", { text: t("NEXT_AI_RETRY") });
+        this.retryButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_RETRY")).buttonEl;
         this.retryButton.addEventListener("click", () => void this.session.retry());
-        this.stopButton = actions.createEl("button", { text: t("NEXT_AI_STOP") });
+        this.stopButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_STOP")).buttonEl;
         this.stopButton.addEventListener("click", () => this.session.stop());
-        this.sendButton = actions.createEl("button", {
-            cls: "mod-cta",
-            text: t("NEXT_AI_SEND")
-        });
+        this.sendButton = new ButtonComponent(actions).setButtonText(t("NEXT_AI_SEND")).setClass("mod-cta").buttonEl;
         this.sendButton.addEventListener("click", () => void this.send());
         this.removeListener = this.session.subscribe(snapshot => this.render(snapshot));
         this.renderPendingAttachments();
@@ -271,17 +257,17 @@ export class NextAiChatPanel {
     private renderMessageActions(container: HTMLElement, message: UIMessage, userText: string): void {
         const actions = container.createDiv("image-assistant-drawing-chat-message-actions");
         if (message.role === "user") {
-            const edit = actions.createEl("button", { text: t("NEXT_AI_EDIT_MESSAGE") });
+            const edit = new ButtonComponent(actions).setButtonText(t("NEXT_AI_EDIT_MESSAGE")).buttonEl;
             edit.addEventListener("click", () => {
                 this.editingMessageId = message.id;
                 this.inputEl.value = userText;
                 this.inputEl.focus();
             });
-            const regenerate = actions.createEl("button", { text: t("NEXT_AI_REGENERATE") });
+            const regenerate = new ButtonComponent(actions).setButtonText(t("NEXT_AI_REGENERATE")).buttonEl;
             regenerate.addEventListener("click", () => void this.session.regenerateFromUserMessage(message.id));
             return;
         }
-        const copy = actions.createEl("button", { text: t("NEXT_AI_COPY_RESPONSE") });
+        const copy = new ButtonComponent(actions).setButtonText(t("NEXT_AI_COPY_RESPONSE")).buttonEl;
         copy.addEventListener("click", () => void copyMessageText(message));
     }
 
@@ -439,13 +425,9 @@ export class NextAiChatPanel {
                 attr: { src: attachment.dataUrl, alt: "" }
             });
             chip.createSpan({ text: attachment.name });
-            const remove = chip.createEl("button", {
-                cls: "clickable-icon",
-                attr: {
-                    "aria-label": t("NEXT_AI_REMOVE_ATTACHMENT", [attachment.name]),
-                    type: "button"
-                }
-            });
+            const remove = new ButtonComponent(chip).setClass("clickable-icon").buttonEl;
+            remove.setAttribute("aria-label", t("NEXT_AI_REMOVE_ATTACHMENT", [attachment.name]));
+            remove.type = "button";
             setIcon(remove, "x");
             remove.addEventListener("click", () => {
                 this.attachments = this.attachments.filter(value => value.id !== attachment.id);

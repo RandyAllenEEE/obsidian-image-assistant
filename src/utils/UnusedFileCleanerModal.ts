@@ -1,4 +1,4 @@
-import { App, Modal, Setting, Notice, ButtonComponent } from "obsidian";
+import { ProgressBarComponent, App, Modal, Setting, Notice, ButtonComponent } from "obsidian";
 import ImageConverterPlugin from '../main';
 import { t } from '../lang/helpers';
 import { UnusedFileCleaner, CleanupResult, FileReferenceInfo, ReferenceLocation } from "./UnusedFileCleaner";
@@ -175,10 +175,7 @@ export class UnusedFileCleanerModal extends Modal {
         progressInfo.createEl("p", { text: t("CLEANER_PROGRESS_RATIO", [current.toString(), total.toString()]) });
 
         // 进度条
-        const progressBarContainer = this.progressEl.createDiv({ cls: "progress-bar-container" });
-        const progressBar = progressBarContainer.createDiv({ cls: "progress-bar" });
-        const percentage = (current / total) * 100;
-        progressBar.style.width = `${percentage}%`;
+        new ProgressBarComponent(this.progressEl).setValue(total > 0 ? 100 * current / total : 0);
     }
 
     /**
@@ -276,10 +273,7 @@ export class UnusedFileCleanerModal extends Modal {
         headerEl.createEl("h3", { text: title });
 
         if (collapsible) {
-            const toggleButton = headerEl.createEl("button", {
-                text: t("CLEANER_BTN_EXPAND"),
-                cls: "toggle-button"
-            });
+            const toggleButton = new ButtonComponent(headerEl).setButtonText(t("CLEANER_BTN_EXPAND")).setClass("toggle-button").buttonEl;
 
             const contentEl = listContainer.createDiv({ cls: "file-list-content" });
             contentEl.hide();

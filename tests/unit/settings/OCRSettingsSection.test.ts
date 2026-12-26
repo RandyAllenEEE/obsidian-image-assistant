@@ -1,3 +1,4 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { describe, expect, it, vi } from "vitest";
 import { renderOCRSettingsSection } from "../../../src/settings/OCRSettingsSection";
 import { DEFAULT_SETTINGS } from "../../../src/settings/defaults";
@@ -13,7 +14,7 @@ describe("OCRSettingsSection", () => {
         } as any;
         const container = document.createElement("div");
 
-        renderOCRSettingsSection(container, plugin, { ocrSectionCollapsed: false } as any, vi.fn());
+        renderSectionInHost(renderOCRSettingsSection)(container, plugin, vi.fn());
 
         expect(container.textContent).not.toContain("LaTeX provider");
         expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
@@ -30,10 +31,9 @@ describe("OCRSettingsSection", () => {
         } as any;
         const container = document.createElement("div");
 
-        renderOCRSettingsSection(
+        renderSectionInHost(renderOCRSettingsSection)(
             container,
             plugin,
-            { ocrSectionCollapsed: false } as any,
             vi.fn()
         );
 
@@ -56,5 +56,20 @@ describe("OCRSettingsSection", () => {
         expect(settings.ocrSettings.pix2tex.username).toBe("pix-user");
         expect(settings.ocrSettings.texify.passwordSecretId).toBe("new-tex-secret-id");
         expect(plugin.saveSettings).toHaveBeenCalledTimes(2);
+    });
+    it("validates numeric limits and binds all six OCR secrets by ID", async () => {
+        const settings = structuredClone(DEFAULT_SETTINGS);
+        settings.ocrSettings.enabled = true;
+        const plugin = { app: {}, settings, saveSettings: vi.fn() } as any;
+        const container = document.createElement("div");
+        const tree = renderSectionInHost(renderOCRSettingsSection)(container, plugin, vi.fn());
+        expect(Array.from(tree.bindings.values()).filter(b => b.path?.endsWith("SecretId"))).toHaveLength(6);
+        const binding = Array.from(tree.bindings.values()).find(b => b.path === "ocrSettings.aiModel.maxTokens")!;
+        const old = binding.read();
+        for (const value of ["12x", -1, 0, 1.5, Infinity, NaN]) await binding.write(value);
+        expect(binding.read()).toBe(old);
+        expect(plugin.saveSettings).not.toHaveBeenCalled();
+        await binding.write(4097);
+        expect(settings.ocrSettings.aiModel.maxTokens).toBe(4097);
     });
 });

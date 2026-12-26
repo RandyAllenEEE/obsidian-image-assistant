@@ -1,4 +1,4 @@
-import { App, Modal } from "obsidian";
+import { ButtonComponent, App, Modal } from "obsidian";
 import { t } from "../../../lang/helpers";
 
 export interface DrawingHistoryEntry {
@@ -40,7 +40,7 @@ export class DrawingHistoryModal extends Modal {
                 cls: "image-assistant-drawing-history-time",
                 text: new Date(entry.createdAt).toLocaleString()
             });
-            const button = row.createEl("button", { text: t("DRAWING_HISTORY_RESTORE") });
+            const button = new ButtonComponent(row).setButtonText(t("DRAWING_HISTORY_RESTORE")).buttonEl;
             button.addEventListener("click", () => {
                 button.disabled = true;
                 void this.restore(entry).then(() => this.close(), () => {

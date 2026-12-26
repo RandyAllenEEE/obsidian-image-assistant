@@ -1,4 +1,4 @@
-import { App, Modal, Setting } from "obsidian";
+import { ButtonComponent, App, Modal, Setting } from "obsidian";
 import { t } from "../../../lang/helpers";
 
 export function requestNextAiUrl(app: App): Promise<string | null> {
@@ -31,7 +31,7 @@ class NextAiUrlModal extends Modal {
                 });
                 setTimeout(() => text.inputEl.focus(), 0);
             });
-        setting.controlEl.createEl("button", { text: t("NEXT_AI_URL_ADD"), cls: "mod-cta" })
+        new ButtonComponent(setting.controlEl).setButtonText(t("NEXT_AI_URL_ADD")).setClass("mod-cta").buttonEl
             .addEventListener("click", () => this.submit());
     }
 

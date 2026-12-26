@@ -151,11 +151,10 @@ describe('ImageAnnotation — 16.2–16.11 Behaviors (integration-lite)', () => 
     const toolbar = (modal as any).contentEl.querySelector('.image-converter-annotation-tool-annotation-toolbar') as HTMLElement;
     const drawBtn = toolbar.querySelector('button') as HTMLButtonElement;
     drawBtn.click();
-    const color = (modal as any).contentEl.querySelector('.color-picker') as HTMLInputElement;
-    if (color) {
-      color.value = '#00ff00';
-      color.dispatchEvent(new Event('input'));
-    }
+    const color = (modal as any).foreground.inputEl as HTMLInputElement;
+    color.value = '#00ff00';
+    color.dispatchEvent(new Event('input'));
+    expect((modal as any).foreground.getValue()).toBe('#00ff00');
     const { canvas } = (modal as any); canvas.trigger('path:created', { path: { globalCompositeOperation: 'source-over' } });
     expect(canvas.freeDrawingBrush).toBeTruthy();
   });

@@ -1,3 +1,4 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { describe, expect, it, vi } from 'vitest';
 import { renderAlignmentSettingsSection } from '../../../src/settings/sections/AlignmentSettingsSection';
 import { DEFAULT_SETTINGS } from '../../../src/settings/defaults';
@@ -22,10 +23,9 @@ function renderSection() {
     imageCaption: { refreshAllViews: vi.fn() }
   } as any;
   const container = document.createElement('div');
-  renderAlignmentSettingsSection(
+  renderSectionInHost(renderAlignmentSettingsSection)(
     container,
     plugin,
-    { imageAlignmentSectionCollapsed: false } as any,
     vi.fn()
   );
   return { container, plugin };

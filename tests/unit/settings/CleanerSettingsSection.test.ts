@@ -1,20 +1,8 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../../src/settings/defaults';
 import { renderCleanerSettingsSection } from '../../../src/settings/sections/CleanerSettingsSection';
-import type { SettingsUIState } from '../../../src/settings/types';
 
-function makeUIState(): SettingsUIState {
-  return {
-    pasteHandlingSectionCollapsed: false,
-    imageAlignmentSectionCollapsed: false,
-    imageCaptionSectionCollapsed: false,
-    cleanerSectionCollapsed: false,
-    ocrSectionCollapsed: false,
-    drawingSectionCollapsed: false,
-    nextAiSectionCollapsed: false,
-    otherSectionCollapsed: false
-  };
-}
 
 describe('CleanerSettingsSection', () => {
   it('hides child settings when its master toggle is off', () => {
@@ -26,7 +14,7 @@ describe('CleanerSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCleanerSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, vi.fn());
 
     expect(container.textContent).not.toContain('File types');
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
@@ -43,7 +31,7 @@ describe('CleanerSettingsSection', () => {
     const refreshDisplay = vi.fn();
     const container = document.createElement('div');
 
-    renderCleanerSettingsSection(container, plugin, makeUIState(), refreshDisplay);
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, refreshDisplay);
 
     const inputs = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="text"]'));
     const fileTypes = inputs.find(input => input.value === settings.cleanerSettings.fileTypes)!;
@@ -69,7 +57,7 @@ describe('CleanerSettingsSection', () => {
     const refreshDisplay = vi.fn();
     const container = document.createElement('div');
 
-    renderCleanerSettingsSection(container, plugin, makeUIState(), refreshDisplay);
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, refreshDisplay);
     const mode = container.querySelector('select') as HTMLSelectElement;
     mode.value = 'custom';
     mode.dispatchEvent(new Event('change', { bubbles: true }));
@@ -89,12 +77,12 @@ describe('CleanerSettingsSection', () => {
     } as any;
     const container = document.createElement('div');
 
-    renderCleanerSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, vi.fn());
     expect(container.textContent).toContain('Context-menu deletion');
 
     settings.global.enableContextMenu = false;
     container.empty();
-    renderCleanerSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, vi.fn());
     expect(container.textContent).not.toContain('Context-menu deletion');
   });
 
@@ -106,7 +94,7 @@ describe('CleanerSettingsSection', () => {
       setContextMenuEnabled: vi.fn()
     } as any;
     const container = document.createElement('div');
-    renderCleanerSettingsSection(container, plugin, makeUIState(), vi.fn());
+    renderSectionInHost(renderCleanerSettingsSection)(container, plugin, vi.fn());
     const toggle = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!;
 
     toggle.checked = false;

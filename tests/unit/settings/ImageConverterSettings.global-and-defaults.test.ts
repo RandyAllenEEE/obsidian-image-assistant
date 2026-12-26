@@ -44,7 +44,8 @@ describe('ImageAssistantSettings current UI/default contracts', () => {
     await plugin.loadSettings();
 
     const tab = new ImageConverterSettingTab(app, plugin);
-    expect(() => tab.display()).not.toThrow();
-    expect(tab.containerEl.hasClass('image-assistant-settings-tab')).toBe(true);
+    const definitions = tab.getSettingDefinitions();
+    expect(definitions).toHaveLength(7);
+    expect(definitions.every(item => "type" in item && item.type === "page")).toBe(true);
   });
 });

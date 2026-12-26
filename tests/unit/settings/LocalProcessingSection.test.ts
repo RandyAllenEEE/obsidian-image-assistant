@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../../../src/settings/defaults";
-import { renderLocalProcessingSection } from "../../../src/settings/sections/LocalProcessingSection";
+import { renderNative } from "./nativeSettings";
+import { ImageConverterSettingTab } from "../../../src/settings/ImageAssistantSettings";
+import { renderFolder, renderFilename, renderConversion, renderLink, renderEmbedResize } from "../../../src/settings/sections/LocalProcessingSection";
 
 type Tab = "folder" | "filename" | "conversion" | "linkformat" | "resize";
 
@@ -13,15 +15,11 @@ function makePlugin() {
     } as any;
 }
 
-function render(plugin: any, activeTab: Tab): HTMLElement {
+function render(plugin: any, activeTab: Tab, refreshDisplay = vi.fn()): HTMLElement {
     const container = document.createElement("div");
-    renderLocalProcessingSection({
-        plugin,
-        containerEl: container,
-        refreshDisplay: vi.fn(),
-        activeTab,
-        setActiveTab: vi.fn()
-    });
+    const pages = { folder: renderFolder, filename: renderFilename, conversion: renderConversion,
+        linkformat: renderLink, resize: renderEmbedResize };
+    renderNative(container, fields => pages[activeTab](fields, { plugin, refreshDisplay }));
     return container;
 }
 
@@ -47,32 +45,15 @@ async function exerciseControls(container: HTMLElement): Promise<void> {
 }
 
 describe("LocalProcessingSection", () => {
-    it("does not render outside local paste mode", () => {
+    it.each(["local", "disabled"])("exposes the five native subpages only in local mode (%s)", mode => {
         const plugin = makePlugin();
-        plugin.settings.pasteHandling.mode = "cloud";
-
-        expect(render(plugin, "folder").children).toHaveLength(0);
-    });
-
-    it("renders all tabs and routes tab clicks through the context", () => {
-        const plugin = makePlugin();
-        const container = document.createElement("div");
-        const setActiveTab = vi.fn();
-        const refreshDisplay = vi.fn();
-        renderLocalProcessingSection({
-            plugin,
-            containerEl: container,
-            refreshDisplay,
-            activeTab: "folder",
-            setActiveTab
-        });
-
-        const tabs = container.querySelectorAll<HTMLElement>(".image-converter-tab");
-        expect(tabs).toHaveLength(5);
-        expect(tabs[4].textContent).toContain("Initial embed size");
-        tabs[2].click();
-        expect(setActiveTab).toHaveBeenCalledWith("conversion");
-        expect(refreshDisplay).toHaveBeenCalledOnce();
+        plugin.settings.pasteHandling.mode = mode;
+        const tab = new ImageConverterSettingTab(plugin.app, plugin);
+        const page = tab.getSettingDefinitions()[0];
+        if (!("items" in page) || page.type !== "page") throw new Error("Expected paste page");
+        const subpages = page.items?.filter(item => "type" in item && item.type === "page");
+        expect(subpages).toHaveLength(mode === "local" ? 5 : 0);
+        expect(plugin.saveSettings).not.toHaveBeenCalled();
     });
 
     it("labels embed sizing as an insertion-time default owned separately from native resize", () => {
@@ -138,15 +119,7 @@ describe("LocalProcessingSection", () => {
         resize.resizeUnits = "percentage";
         const refreshDisplay = vi.fn();
         const renderResize = () => {
-            const container = document.createElement("div");
-            renderLocalProcessingSection({
-                plugin,
-                containerEl: container,
-                refreshDisplay,
-                activeTab: "resize",
-                setActiveTab: vi.fn()
-            });
-            return container;
+            return render(plugin, "resize", refreshDisplay);
         };
 
         let container = renderResize();
@@ -174,15 +147,7 @@ describe("LocalProcessingSection", () => {
         plugin.settings.localProcessing.link.prependCurrentDir = true;
         const refreshDisplay = vi.fn();
         const renderLinkSettings = () => {
-            const container = document.createElement("div");
-            renderLocalProcessingSection({
-                plugin,
-                containerEl: container,
-                refreshDisplay,
-                activeTab: "linkformat",
-                setActiveTab: vi.fn()
-            });
-            return container;
+            return render(plugin, "linkformat", refreshDisplay);
         };
         const findPathSelect = (container: HTMLElement) => Array.from(
             container.querySelectorAll<HTMLSelectElement>("select")

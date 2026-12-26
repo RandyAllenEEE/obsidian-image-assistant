@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import { ButtonComponent, App, Modal, Notice, Setting, TFile } from "obsidian";
 import type { NextAiStoredSession } from "./NextAiSessionStore";
 import { t } from "../../../lang/helpers";
 
@@ -23,10 +23,7 @@ export class NextAiRecentChatsModal extends Modal {
     onOpen(): void {
         this.contentEl.empty();
         this.setTitle(t("NEXT_AI_RECENT_TITLE"));
-        const create = this.contentEl.createEl("button", {
-            text: t("NEXT_AI_NEW_CHAT"),
-            cls: "mod-cta image-assistant-next-ai-new-chat"
-        });
+        const create = new ButtonComponent(this.contentEl).setButtonText(t("NEXT_AI_NEW_CHAT")).setClass("mod-cta").setClass("image-assistant-next-ai-new-chat").buttonEl;
         create.addEventListener("click", () => void this.createSession());
         new Setting(this.contentEl)
             .setName(t("NEXT_AI_RECENT_SCOPE"))
@@ -95,9 +92,9 @@ export class NextAiRecentChatsModal extends Modal {
                 text: new Date(session.updatedAt).toLocaleString()
             });
             const actions = row.createDiv("image-assistant-next-ai-recent-actions");
-            const open = actions.createEl("button", { text: t("NEXT_AI_OPEN") });
+            const open = new ButtonComponent(actions).setButtonText(t("NEXT_AI_OPEN")).buttonEl;
             open.addEventListener("click", () => void this.openStoredSession(session));
-            const remove = actions.createEl("button", { text: t("NEXT_AI_DELETE"), cls: "mod-warning" });
+            const remove = new ButtonComponent(actions).setButtonText(t("NEXT_AI_DELETE")).setClass("mod-warning").buttonEl;
             remove.addEventListener("click", () => void this.remove(session.id));
         }
     }

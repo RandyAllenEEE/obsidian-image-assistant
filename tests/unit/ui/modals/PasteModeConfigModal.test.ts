@@ -14,10 +14,8 @@ vi.mock('obsidian', async () => {
                 createEl: vi.fn().mockReturnValue({ onclick: null }),
                 empty: vi.fn(),
                 addClass: vi.fn(),
-                createDiv: vi.fn().mockReturnValue({
-                    createEl: vi.fn().mockReturnValue({ onclick: null }),
-                    style: {},
-                }),
+                createDiv: vi.fn().mockImplementation(() => document.createElement("div")),
+
             };
             app: any;
             constructor(app: any) {

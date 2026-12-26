@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { ButtonComponent, App, Modal, Notice, Setting } from "obsidian";
 import type { NextAiPromptTemplate } from "../../../settings/types";
 import { t } from "../../../lang/helpers";
 import type { NextAiTemplateStore } from "./NextAiTemplateStore";
@@ -68,9 +68,9 @@ export class NextAiTemplateModal extends Modal {
             importInput.value = "";
             if (file) void this.importTemplates(file);
         });
-        const importButton = io.createEl("button", { text: t("NEXT_AI_TEMPLATE_IMPORT") });
+        const importButton = new ButtonComponent(io).setButtonText(t("NEXT_AI_TEMPLATE_IMPORT")).buttonEl;
         importButton.addEventListener("click", () => importInput.click());
-        const exportButton = io.createEl("button", { text: t("NEXT_AI_TEMPLATE_EXPORT") });
+        const exportButton = new ButtonComponent(io).setButtonText(t("NEXT_AI_TEMPLATE_EXPORT")).buttonEl;
         exportButton.addEventListener("click", () => void this.exportTemplates());
 
         this.contentEl.createEl("h3", { text: t("NEXT_AI_TEMPLATE_EXAMPLES") });
@@ -121,16 +121,14 @@ export class NextAiTemplateModal extends Modal {
             ])
         });
         const actions = row.createDiv("image-assistant-next-ai-template-actions");
-        const use = actions.createEl("button", { text: t("NEXT_AI_TEMPLATE_USE") });
+        const use = new ButtonComponent(actions).setButtonText(t("NEXT_AI_TEMPLATE_USE")).buttonEl;
         use.addEventListener("click", () => void this.runAction(() => this.use(template, builtIn)));
-        const copy = actions.createEl("button", { text: t("NEXT_AI_TEMPLATE_COPY") });
+        const copy = new ButtonComponent(actions).setButtonText(t("NEXT_AI_TEMPLATE_COPY")).buttonEl;
         copy.addEventListener("click", () => void this.runAction(() => this.copy(template)));
         if (builtIn) return;
-        const pin = actions.createEl("button", {
-            text: template.pinned ? t("NEXT_AI_TEMPLATE_UNPIN") : t("NEXT_AI_TEMPLATE_PIN")
-        });
+        const pin = new ButtonComponent(actions).setButtonText(template.pinned ? t("NEXT_AI_TEMPLATE_UNPIN") : t("NEXT_AI_TEMPLATE_PIN")).buttonEl;
         pin.addEventListener("click", () => void this.runAction(() => this.togglePinned(template)));
-        const edit = actions.createEl("button", { text: t("NEXT_AI_EDIT_MESSAGE") });
+        const edit = new ButtonComponent(actions).setButtonText(t("NEXT_AI_EDIT_MESSAGE")).buttonEl;
         edit.addEventListener("click", () => {
             this.editingId = template.id;
             this.title = template.title;
@@ -139,7 +137,7 @@ export class NextAiTemplateModal extends Modal {
             this.pinned = template.pinned;
             this.render();
         });
-        const remove = actions.createEl("button", { text: t("NEXT_AI_DELETE"), cls: "mod-warning" });
+        const remove = new ButtonComponent(actions).setButtonText(t("NEXT_AI_DELETE")).setClass("mod-warning").buttonEl;
         remove.addEventListener("click", () => void this.runAction(() => this.remove(template.id)));
     }
 
@@ -164,13 +162,13 @@ export class NextAiTemplateModal extends Modal {
             .addToggle(toggle => toggle.setValue(this.pinned).onChange(value => { this.pinned = value; }));
         const footer = this.contentEl.createDiv("image-assistant-next-ai-template-footer");
         if (this.editingId) {
-            const cancel = footer.createEl("button", { text: t("DRAWING_CONFIRM_CANCEL") });
+            const cancel = new ButtonComponent(footer).setButtonText(t("DRAWING_CONFIRM_CANCEL")).buttonEl;
             cancel.addEventListener("click", () => {
                 this.resetEditor();
                 this.render();
             });
         }
-        const save = footer.createEl("button", { text: t("NEXT_AI_TEMPLATE_SAVE"), cls: "mod-cta" });
+        const save = new ButtonComponent(footer).setButtonText(t("NEXT_AI_TEMPLATE_SAVE")).setClass("mod-cta").buttonEl;
         save.addEventListener("click", () => void this.runAction(() => this.save()));
     }
 

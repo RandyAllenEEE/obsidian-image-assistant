@@ -1,25 +1,12 @@
 import { reportApplyError } from "./utils/settings/lifecycle";
-import { type App, type Plugin, PluginSettingTab, Setting } from "obsidian";
+import {
+	type App, type Plugin, PluginSettingTab, type Setting, type SettingControl,
+	type SettingDefinitionItem as Item, type SettingDefinition as Field
+} from "obsidian";
 
-// The runtime checks below keep older Obsidian versions on the existing display() path.
-export type Control =
-	| { type: "toggle" }
-	| { type: "text" | "textarea"; placeholder?: string; rows?: number }
-	| { type: "number"; placeholder?: string; min?: number; max?: number }
-	| { type: "dropdown"; options: Record<string, string> }
-	| { type: "slider"; min: number; max: number; step: number };
-
-type Field = {
-	name: string;
-	desc?: string;
-	aliases?: string[];
-	id: string;
-	visible?: () => boolean;
-	searchable?: () => boolean;
-} & ({ control: Control & { key: string } } | { render: (setting: Setting) => void });
-type Group = { type: "group"; id: string; heading?: string; cls?: string; items: Field[] };
-type Page = { type: "page"; id: string; name: string; items: Item[] };
-type Item = Field | Group | Page;
+// Keep the SDK's discriminated union, assigning the storage key at binding time.
+type WithoutKey<T> = T extends SettingControl ? Omit<T, "key"> : never;
+export type Control = WithoutKey<SettingControl>;
 type Binding = { path?: string; read: () => unknown; write: (value: unknown) => void | Promise<void> };
 type Words = (key: string) => string;
 export type Value<C> = C extends { type: "toggle" }
@@ -32,8 +19,8 @@ export class Fields {
 	constructor(
 		private readonly tree: SettingsTree,
 		private readonly path: string,
-		private readonly items: Field[],
-		private readonly parent: Item[]
+		readonly items: Field[],
+		readonly parent: Item[]
 	) {}
 
 	section(key: string, heading = true): Fields {
@@ -47,7 +34,6 @@ export class Fields {
 		const name = this.tree.local(key);
 		const words = [this.tree.english(key), ...aliases].filter((word) => word && word !== name);
 		return {
-			id: this.path + "/" + key,
 			name,
 			desc: desc ? this.tree.local(desc) : undefined,
 			aliases: Array.from(new Set(words))
@@ -65,9 +51,9 @@ export class Fields {
 		path?: string
 	): void {
 		const label = this.label(key, desc, aliases);
-		const id = label.id;
+		const id = this.path + "/" + key;
 		this.tree.bind(id, { path, read, write: (value) => write(value as Value<C>) });
-		this.items.push({ ...label, control: { ...control, key: id }, visible, searchable: visible });
+		this.items.push({ ...label, control: { ...control, key: id } as SettingControl, visible, searchable: visible });
 	}
 
 	custom(
@@ -103,13 +89,13 @@ export class SettingsTree {
 
 	page(key: string, parent = this.items): Item[] {
 		const items: Item[] = [];
-		parent.push({ type: "page", id: key, name: this.local(key), items });
+		parent.push({ type: "page", name: this.local(key), items });
 		return items;
 	}
 
 	group(parent: Item[], id: string, heading?: string, cls?: string): Fields {
 		const items: Field[] = [];
-		parent.push({ type: "group", id, heading: heading && this.local(heading), cls, items });
+		parent.push({ type: "group", heading: heading && this.local(heading), cls, items });
 		return new Fields(this, id, items, parent);
 	}
 }
@@ -133,17 +119,6 @@ export abstract class SearchableTab extends PluginSettingTab {
 	}
 
 	getSettingDefinitions(): Item[] {
-		const api = PluginSettingTab.prototype as unknown as {
-			getSettingDefinitions?: unknown;
-			update?: unknown;
-			refreshDomState?: unknown;
-		};
-		if (
-			typeof api.getSettingDefinitions !== "function" ||
-			typeof api.update !== "function" ||
-			typeof api.refreshDomState !== "function"
-		)
-			return [];
 		this.tree = this.defineSettings();
 		return this.tree.items;
 	}
@@ -163,12 +138,7 @@ export abstract class SearchableTab extends PluginSettingTab {
 	}
 
 	protected refreshSettings(structure = true): void {
-		if (!this.tree) {
-			this.display();
-			return;
-		}
-		const api = this as unknown as { update(): void; refreshDomState(): void };
-		if (structure) api.update();
-		else api.refreshDomState();
+		if (structure) this.update();
+		else this.refreshDomState();
 	}
 }

@@ -42,10 +42,12 @@ test("uses live typed paths without overwriting siblings, creating keys or mutat
 });
 
 test("validates and converts values, reports apply failures without repeating a successful save", async () => {
+    let validate!: (value: string) => string | undefined;
     let read!: () => string;
     let change!: (v: string) => Promise<void>;
     const rows = {
         field: (...args: unknown[]) => {
+            validate = (args[2] as { validate: typeof validate }).validate;
             read = args[3] as typeof read;
             change = args[4] as typeof change;
         }
@@ -69,6 +71,8 @@ test("validates and converts values, reports apply failures without repeating a 
             throw Error("apply");
         }
     });
+    expect(validate("-2")).toBeTruthy();
+    expect(validate("3")).toBeUndefined();
     await change("-2");
     expect(read()).toBe("1");
     await expect(change("3")).rejects.toThrow("apply");

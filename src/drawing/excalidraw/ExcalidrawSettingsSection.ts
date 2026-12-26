@@ -1,20 +1,20 @@
 import { fieldsFor, settingsOf } from "../../utils/settings/fields";
-import { rows, type Target } from "../../setting-rows";
+import type { Fields } from "../../searchable-settings";
 import type ImageConverterPlugin from "../../main";
 import { t } from "../../lang/helpers";
 
 export function renderExcalidrawSettingsSection(
-	contentEl: Target,
+	contentEl: Fields,
 	plugin: ImageConverterPlugin,
 	refreshDisplay: () => void
 ): void {
 	const capabilities = plugin.drawingModule.getExcalidrawCapabilities();
-	rows(contentEl).custom("SETTING_EXCALIDRAW_STATUS", statusDescriptionKey(capabilities.reason), (row) => {
+	contentEl.custom("SETTING_EXCALIDRAW_STATUS", statusDescriptionKey(capabilities.reason), (row) => {
 		row.addButton((button) =>
 			button.setButtonText(t("SETTING_EXCALIDRAW_REDETECT")).onClick(() => refreshDisplay())
 		);
 	});
-	rows(contentEl).custom("SETTING_EXCALIDRAW_CAPABILITIES", undefined, (row) => {
+	contentEl.custom("SETTING_EXCALIDRAW_CAPABILITIES", undefined, (row) => {
 		row.setDesc(
 			t("SETTING_EXCALIDRAW_CAPABILITIES_DESC", [
 				yesNo(capabilities.canCreate),
@@ -24,13 +24,13 @@ export function renderExcalidrawSettingsSection(
 			])
 		);
 	});
-	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+	fieldsFor(contentEl, settingsOf(plugin)).field({
 		name: "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION",
 		desc: "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION_DESC",
 		control: { type: "toggle" },
 		path: "drawing.excalidraw.manageCreatedFileLocation"
 	});
-	fieldsFor(rows(contentEl), settingsOf(plugin)).field({
+	fieldsFor(contentEl, settingsOf(plugin)).field({
 		name: "SETTING_EXCALIDRAW_EMBED_MODE",
 		desc: "SETTING_EXCALIDRAW_EMBED_MODE_DESC",
 		control: {
@@ -42,12 +42,7 @@ export function renderExcalidrawSettingsSection(
 		},
 		path: "drawing.excalidraw.embedMode"
 	});
-	if ("field" in contentEl) contentEl.custom("SETTING_EXCALIDRAW_OWNERSHIP_NOTICE", undefined, () => {});
-	else
-		contentEl.createDiv({
-			cls: "image-assistant-drawing-setting-warning",
-			text: t("SETTING_EXCALIDRAW_OWNERSHIP_NOTICE")
-		});
+	contentEl.items.push({name:t("SETTING_EXCALIDRAW_OWNERSHIP_NOTICE")});
 }
 
 function statusDescriptionKey(

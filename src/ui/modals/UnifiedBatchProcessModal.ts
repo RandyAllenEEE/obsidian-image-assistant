@@ -1,4 +1,4 @@
-import { App, Modal, TFile, TFolder, ButtonComponent, Notice } from "obsidian";
+import { ProgressBarComponent, App, Modal, TFile, TFolder, ButtonComponent, Notice } from "obsidian";
 import ImageConverterPlugin from "../../main";
 import { BatchMode, BatchResult, BatchScope, BatchTask, BatchTaskDiscoveryResult } from "../../types/BatchTypes";
 import { t } from "../../lang/helpers";
@@ -285,9 +285,7 @@ export class UnifiedBatchProcessModal extends Modal {
 
         const progressContainer = this.contentContainer.createDiv("batch-progress-container");
         progressContainer.createEl("h3", { text: t("BATCH_PROCESSING_TITLE") });
-        const progressBar = progressContainer.createDiv("batch-progress-bar");
-        const progressFill = progressBar.createDiv("batch-progress-fill");
-        progressFill.style.width = "0%";
+        const progress = new ProgressBarComponent(progressContainer).setValue(0);
         const progressLog = progressContainer.createDiv("batch-summary-log");
 
         const appendLog = (msg: string) => {
@@ -325,7 +323,7 @@ export class UnifiedBatchProcessModal extends Modal {
                     onSettled: entry => {
                         if (!isCurrentExecution()) return;
                         processed++;
-                        progressFill.style.width = `${(processed / total) * 100}%`;
+                        progress.setValue(total > 0 ? processed / total * 100 : 0);
                         if (entry.status === "rejected") {
                             const message = entry.error instanceof Error ? entry.error.message : String(entry.error);
                             entry.item.status = "error";

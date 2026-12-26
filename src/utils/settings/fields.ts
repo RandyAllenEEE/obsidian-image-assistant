@@ -19,6 +19,7 @@ type Definition<T, P extends SettingPath<T>, C extends Control> = {
   aliases?: string[];
   visible?: () => boolean;
   validate?: (value: Value<C>) => boolean;
+  validationMessage?: string;
   onChanged?: (value: Stored<T, P>) => void | Promise<void>;
   refresh?: () => void;
 } & Mapping<Stored<T, P>, Value<C>>;
@@ -59,7 +60,12 @@ export function fieldsFor<T>(
           await def.onChanged?.(value);
         }
       };
-      rows.field(def.name, def.desc, def.control, read, change, def.aliases, def.visible, def.path);
+      const check = def.validate;
+      const control = check ? {
+        ...def.control,
+        validate: (input: Value<C>) => check(input) ? undefined : def.validationMessage ?? def.name
+      } : def.control;
+      rows.field(def.name, def.desc, control, read, change, def.aliases, def.visible, def.path);
     }
   };
 }

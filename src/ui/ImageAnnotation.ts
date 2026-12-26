@@ -1,4 +1,4 @@
-import {
+import { ColorComponent, SliderComponent,
 	App,
 	Modal,
 	Notice,
@@ -73,6 +73,9 @@ enum ToolMode {
 
 export class ImageAnnotationModal extends Modal {
 	private componentContainer = new Component();
+	private foreground?: ColorComponent;
+	private background?: ColorComponent;
+	private backgroundAlpha?: SliderComponent;
 	private openVersion = 0;
 	private readonly commitGuard = new ModalCommitGuard();
 	private readonly commitService: ImageEditCommitService;
@@ -469,9 +472,9 @@ export class ImageAnnotationModal extends Modal {
 		if (!colorPickerWrapper) return;
 
 		const updateObjectColor = (color: string) => {
-			const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
+			const colorPicker = this.foreground;
 			if (colorPicker) {
-				colorPicker.value = color;
+				colorPicker.setValue(color);
 
 				// Update brush color for drawing mode
 				this.updateBrushColor();
@@ -578,10 +581,10 @@ export class ImageAnnotationModal extends Modal {
 	private updateBrushColor() {
 		if (!this.canvas?.freeDrawingBrush) return;
 
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
+		const colorPicker = this.foreground;
 		if (!colorPicker) return;
 
-		const currentColor = colorPicker.value;
+		const currentColor = colorPicker.getValue();
 		const currentOpacity = this.brushOpacities[this.currentOpacityIndex];
 
 		this.canvas.freeDrawingBrush.color = this.hexToRgba(currentColor, currentOpacity);
@@ -595,22 +598,12 @@ export class ImageAnnotationModal extends Modal {
 
 		// Create color picker wrapper with alpha support
 		const bgColorWrapper = controlsContainer.createDiv('image-converter-annotation-tool-background-color-wrapper');
-		const bgColorPicker = bgColorWrapper.createEl('input', {
-			type: 'color',
-			cls: 'background-color-picker',
-			value: '#ffffff'
-		});
-
-		// Add alpha slider next to color picker
-		const alphaSlider = bgColorWrapper.createEl('input', {
-			type: 'range',
-			cls: 'background-alpha-slider',
-			attr: {
-				min: '0',
-				max: '100',
-				value: '70' // default to 0 - transparent
-			}
-		});
+		const bgColorPicker = this.background = new ColorComponent(bgColorWrapper)
+			.setValue("#ffffff");
+		const alphaSlider = this.backgroundAlpha = new SliderComponent(bgColorWrapper)
+			.setLimits(0, 100, 1).setInstant(true).setValue(70).setDynamicTooltip();
+		alphaSlider.sliderEl.addClass("background-alpha-slider");
+		alphaSlider.sliderEl.setAttribute("aria-label", t("LABEL_ANNOTATION_OPACITY"));
 
 		// Transparent background
 		new ButtonComponent(controlsContainer)
@@ -640,14 +633,14 @@ export class ImageAnnotationModal extends Modal {
 
 		// Update background with both color and alpha
 		const updateBackground = () => {
-			const color = bgColorPicker.value;
-			const alpha = parseInt(alphaSlider.value) / 100;
+			const color = bgColorPicker.getValue();
+			const alpha = alphaSlider.getValue() / 100;
 			const rgba = this.hexToRgba(color, alpha);
 			this.setTextBackground(rgba);
 		};
 
-		this.componentContainer.registerDomEvent(bgColorPicker, 'input', updateBackground);
-		this.componentContainer.registerDomEvent(alphaSlider, 'input', updateBackground);
+		bgColorPicker.onChange(updateBackground);
+		alphaSlider.onChange(updateBackground);
 	}
 
 
@@ -679,13 +672,13 @@ export class ImageAnnotationModal extends Modal {
 
 		try {
 			// Get background color from current settings
-			const bgColorPicker = this.modalEl.querySelector('.background-color-picker') as HTMLInputElement;
-			const alphaSlider = this.modalEl.querySelector('.background-alpha-slider') as HTMLInputElement;
+			const bgColorPicker = this.background;
+			const alphaSlider = this.backgroundAlpha;
 			let backgroundColor = 'transparent';
 
 			if (bgColorPicker && alphaSlider) {
-				const alpha = parseInt(alphaSlider.value) / 100;
-				backgroundColor = this.hexToRgba(bgColorPicker.value, alpha);
+				const alpha = alphaSlider.getValue() / 100;
+				backgroundColor = this.hexToRgba(bgColorPicker.getValue(), alpha);
 			}
 
 			const text = new IText('Type here', {
@@ -949,19 +942,19 @@ export class ImageAnnotationModal extends Modal {
 
 	// Add these methods to handle preset functionality
 	private async savePreset(index: number) {
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
-		const bgColorPicker = this.modalEl.querySelector('.background-color-picker') as HTMLInputElement;
-		const bgAlphaSlider = this.modalEl.querySelector('.background-alpha-slider') as HTMLInputElement;
+		const colorPicker = this.foreground;
+		const bgColorPicker = this.background;
+		const bgAlphaSlider = this.backgroundAlpha;
 
 		if (!colorPicker) return;
 
 		const preset: ToolPreset = {
 			size: this.brushSizes[this.currentBrushSizeIndex],
-			color: colorPicker.value,
+			color: colorPicker.getValue(),
 			opacity: this.brushOpacities[this.currentOpacityIndex],
 			blendMode: this.currentBlendMode,
-			backgroundColor: bgColorPicker?.value,
-			backgroundOpacity: bgAlphaSlider ? parseInt(bgAlphaSlider.value) / 100 : undefined
+			backgroundColor: bgColorPicker?.getValue(),
+			backgroundOpacity: bgAlphaSlider ? bgAlphaSlider.getValue() / 100 : undefined
 		};
 
 		// Save to appropriate tool preset array in plugin settings
@@ -997,23 +990,23 @@ export class ImageAnnotationModal extends Modal {
 		if (!preset) return;
 
 		// Apply color to color picker
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
+		const colorPicker = this.foreground;
 		if (colorPicker) {
-			colorPicker.value = preset.color;
+			colorPicker.setValue(preset.color);
 		}
 
 		// If in text mode, handle text-specific settings
 		if (this.isTextMode) {
 			// Update background controls
-			const bgColorPicker = this.modalEl.querySelector('.background-color-picker') as HTMLInputElement;
-			const bgAlphaSlider = this.modalEl.querySelector('.background-alpha-slider') as HTMLInputElement;
+			const bgColorPicker = this.background;
+			const bgAlphaSlider = this.backgroundAlpha;
 
 			if (bgColorPicker && preset.backgroundColor) {
-				bgColorPicker.value = preset.backgroundColor;
+				bgColorPicker.setValue(preset.backgroundColor);
 			}
 
 			if (bgAlphaSlider && preset.backgroundOpacity !== undefined) {
-				bgAlphaSlider.value = (preset.backgroundOpacity * 100).toString();
+				bgAlphaSlider.setValue(preset.backgroundOpacity * 100);
 			}
 
 			// Apply to selected text object if one exists
@@ -1180,16 +1173,8 @@ export class ImageAnnotationModal extends Modal {
 
 		// Add color picker right next to drawing tools
 		const colorPickerWrapper = leftSection.createDiv('image-converter-annotation-tool-color-picker-wrapper');
-		const colorPicker = colorPickerWrapper.createEl('input', {
-			type: 'color',
-			value: '#ff0000'
-		});
-		colorPicker.addClass('color-picker');
-
-
-		// Update color picker event listener
-		this.componentContainer.registerDomEvent(colorPicker, 'input', (e) => {
-			const color = (e.target as HTMLInputElement).value;
+		this.foreground = new ColorComponent(colorPickerWrapper).setValue("#ff0000");
+		this.foreground.onChange(color => {
 			this.updateColorForSelectedObjects(color);
 			this.updateBrushColor();
 		});
@@ -1558,15 +1543,6 @@ export class ImageAnnotationModal extends Modal {
 			this.syncColorPickerWithSelection(event);
 		});
 
-		// Add color picker event listener
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
-		if (colorPicker) {
-			this.componentContainer.registerDomEvent(colorPicker, 'input', (e) => {
-				const color = (e.target as HTMLInputElement).value;
-				this.updateColorForSelectedObjects(color);
-				this.updateBrushColor();
-			});
-		}
 	}
 
 	private deleteSelectedObjects() {
@@ -1616,7 +1592,7 @@ export class ImageAnnotationModal extends Modal {
 		(this.canvas.freeDrawingBrush as any).globalCompositeOperation = this.currentBlendMode;
 
 		// Initialize with opacity
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
+		const colorPicker = this.foreground;
 		if (colorPicker) {
 			this.updateBrushColor();
 		}
@@ -1706,8 +1682,8 @@ export class ImageAnnotationModal extends Modal {
 
 			try {
 				const pointer = this.canvas.getScenePoint(opt.e);
-				const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
-				const currentColor = colorPicker ? colorPicker.value : '#ff0000';
+				const colorPicker = this.foreground;
+				const currentColor = colorPicker ? colorPicker.getValue() : '#ff0000';
 				this.createAndAddText(currentColor, pointer.x, pointer.y);
 			} catch (error) {
 				console.error('Error creating text:', error);
@@ -1832,9 +1808,9 @@ export class ImageAnnotationModal extends Modal {
 
 
 	private syncColorPickerWithSelection(e: { selected: FabricObject[] }) {
-		const colorPicker = this.modalEl.querySelector('.color-picker') as HTMLInputElement;
-		const bgColorPicker = this.modalEl.querySelector('.background-color-picker') as HTMLInputElement;
-		const alphaSlider = this.modalEl.querySelector('.background-alpha-slider') as HTMLInputElement;
+		const colorPicker = this.foreground;
+		const bgColorPicker = this.background;
+		const alphaSlider = this.backgroundAlpha;
 		if (!colorPicker || !bgColorPicker || !alphaSlider) return;
 
 		if (e.selected.length === 0) return;
@@ -1843,21 +1819,23 @@ export class ImageAnnotationModal extends Modal {
 		if (firstObject instanceof IText) {
 			// Only update if the color is actually defined
 			const color = firstObject.fill as string;
-			if (color && color !== colorPicker.value) {
-				colorPicker.value = this.rgbaToHex(color);
+			if (color && color !== colorPicker.getValue()) {
+				colorPicker.setValue(this.rgbaToHex(color));
 			}
 
 			// Update background color and alpha only if they're different
 			const bgColor = firstObject.backgroundColor as string;
 			if (bgColor && bgColor !== 'transparent') {
 				const { hex, alpha } = this.rgbaToHexWithAlpha(bgColor);
-				if (hex !== bgColorPicker.value) {
-					bgColorPicker.value = hex;
+				if (hex !== bgColorPicker.getValue()) {
+					bgColorPicker.setValue(hex);
 				}
-				const newAlpha = Math.round(alpha * 100).toString();
-				if (newAlpha !== alphaSlider.value) {
-					alphaSlider.value = newAlpha;
+				const newAlpha = Math.round(alpha * 100);
+				if (newAlpha !== alphaSlider.getValue()) {
+					alphaSlider.setValue(newAlpha);
 				}
+			} else {
+				alphaSlider.setValue(0);
 			}
 		}
 	}

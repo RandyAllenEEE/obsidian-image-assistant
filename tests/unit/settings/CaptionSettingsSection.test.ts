@@ -1,3 +1,4 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCaptionSettingsSection } from '../../../src/settings/sections/CaptionSettingsSection';
 import { DEFAULT_SETTINGS } from '../../../src/settings/defaults';
@@ -27,10 +28,9 @@ function renderSection(plugin = makePlugin()) {
   const container = document.createElement('div');
   const refreshDisplay = vi.fn();
 
-  renderCaptionSettingsSection(
+  renderSectionInHost(renderCaptionSettingsSection)(
     container,
     plugin,
-    { imageCaptionSectionCollapsed: false } as any,
     refreshDisplay
   );
 

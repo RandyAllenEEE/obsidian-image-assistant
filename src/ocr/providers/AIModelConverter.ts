@@ -23,10 +23,9 @@ export class AIModelConverter implements OCRProvider {
     }
 
     private async getSecret(secretId?: string): Promise<string | null> {
-        const secretStorage = (this.app as any).secretStorage;
-        if (!secretStorage || !secretId) return null;
+        if (!secretId) return null;
 
-        const value = await secretStorage.getSecret(secretId);
+        const value = await this.app.secretStorage.getSecret(secretId);
         return typeof value === "string" && value.length > 0 ? value : null;
     }
 

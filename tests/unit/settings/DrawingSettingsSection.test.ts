@@ -1,11 +1,11 @@
+import { renderSectionInHost } from "./nativeSettings";
 import { renderDrawingSettingsSection } from "../../../src/settings/sections/DrawingSettingsSection";
 import { DEFAULT_SETTINGS } from "../../../src/settings/defaults";
-import type { SettingsUIState } from "../../../src/settings/types";
 
 describe("DrawingSettingsSection", () => {
     it("uses a provider dropdown and leaves drawing details hidden while disabled", async () => {
         const fixture = makeFixture();
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
 
         expect(fixture.container.querySelectorAll("select")).toHaveLength(1);
         expect(fixture.container.textContent).not.toContain("Draw.io embed URL");
@@ -18,23 +18,23 @@ describe("DrawingSettingsSection", () => {
         await vi.waitFor(() => expect(fixture.refresh).toHaveBeenCalledOnce());
     });
 
-    it("nests a live Next AI master toggle without collapsing on control clicks", async () => {
+    it("updates Next AI once through the native master toggle", async () => {
         const fixture = makeFixture();
         fixture.plugin.settings.drawing.provider = "drawio";
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
 
         expect(fixture.container.textContent).toContain("Draw.io embed URL");
         expect(fixture.container.textContent).toContain("Next AI Draw.io");
         expect(fixture.container.textContent).not.toContain("OpenAI-compatible base URL");
         const toggle = fixture.container.querySelector<HTMLInputElement>(
-            '.image-assistant-next-ai-settings-section input[type="checkbox"]'
+            '[data-setting-name="Next AI Draw.io"] input[type="checkbox"]'
         )!;
         toggle.checked = true;
         toggle.dispatchEvent(new Event("change", { bubbles: true }));
         await Promise.resolve();
 
         expect(fixture.plugin.settings.drawing.drawio.nextAi.enabled).toBe(true);
-        expect(fixture.state.nextAiSectionCollapsed).toBe(false);
+        expect(fixture.plugin.saveSettings).toHaveBeenCalledOnce();
         await vi.waitFor(() => expect(fixture.plugin.drawingModule.refreshNextAi).toHaveBeenCalledOnce());
     });
 
@@ -45,7 +45,7 @@ describe("DrawingSettingsSection", () => {
         fixture.plugin.drawingModule.disable.mockReturnValue(
             new Promise<void>(resolve => { finishDisable = resolve; })
         );
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
         const provider = fixture.container.querySelector("select")!;
 
         provider.value = "disabled";
@@ -64,7 +64,7 @@ describe("DrawingSettingsSection", () => {
         fixture.plugin.persistSettings = vi.fn().mockImplementationOnce(
             () => new Promise<void>(resolve => { release = resolve; })
         ).mockResolvedValue(undefined);
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
         const provider = fixture.container.querySelector("select")!;
         for (const value of ["disabled", "drawio"]) {
             provider.value = value;
@@ -81,7 +81,7 @@ describe("DrawingSettingsSection", () => {
         const fixture = makeFixture();
         fixture.plugin.settings.drawing.provider = "drawio";
         fixture.plugin.settings.drawing.drawio.nextAi.enabled = true;
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
 
         expect(fixture.container.textContent).toContain("OpenAI-compatible base URL");
         expect(fixture.container.textContent).toContain("Test configuration");
@@ -98,7 +98,7 @@ describe("DrawingSettingsSection", () => {
     it("renders the external Excalidraw capability status and embed ownership setting", async () => {
         const fixture = makeFixture();
         fixture.plugin.settings.drawing.provider = "excalidraw";
-        renderDrawingSettingsSection(fixture.container, fixture.plugin, fixture.state, fixture.refresh);
+        renderSectionInHost(renderDrawingSettingsSection)(fixture.container, fixture.plugin, fixture.refresh);
 
         expect(fixture.container.textContent).toContain("External Excalidraw plugin");
         expect(fixture.container.textContent).toContain("Create: available");
@@ -153,19 +153,8 @@ function makeFixture() {
             }))
         }
     } as any;
-    const state: SettingsUIState = {
-        pasteHandlingSectionCollapsed: false,
-        imageAlignmentSectionCollapsed: false,
-        imageCaptionSectionCollapsed: false,
-        cleanerSectionCollapsed: false,
-        ocrSectionCollapsed: false,
-        drawingSectionCollapsed: false,
-        nextAiSectionCollapsed: false,
-        otherSectionCollapsed: false
-    };
     return {
         plugin,
-        state,
         container: document.createElement("div"),
         refresh: vi.fn()
     };
