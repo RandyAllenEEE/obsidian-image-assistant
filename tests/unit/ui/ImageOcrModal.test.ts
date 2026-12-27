@@ -50,6 +50,54 @@ describe("local OCR",()=>{
         } finally { write.mockRestore(); modal.onClose(); }
         expect(vault.modifyBinary).not.toHaveBeenCalled();
     });
+    it.each(["image", "note", "provider", "close"])("aborts before sending if %s changes while reading", async change => {
+        const { modal, plugin, file, ctx, vault } = fixture();
+        vi.mocked(vault.readBinary!).mockImplementationOnce(async () => {
+            if (change === "image") file.stat.mtime++;
+            if (change === "note") ctx.viewContext.editor.getValue = () => "another note";
+            if (change === "provider") plugin.settings.ocrSettings.latexProvider = "LLM";
+            if (change === "close") modal.onClose();
+            return new Uint8Array([255, 216, 255, 1]).buffer;
+        });
+        modal.onOpen();
+        const run = modal.contentEl.querySelectorAll("button")[1];
+        run.click();
+        await vi.waitFor(() => expect(run.disabled && modal.contentEl.childElementCount > 0).toBe(false));
+        expect(vault.readBinary).toHaveBeenCalledOnce();
+        expect(mocks.latex).not.toHaveBeenCalled();
+        expect(mocks.markdown).not.toHaveBeenCalled();
+        modal.onClose();
+    });
+
+    it("ignores a late response and suppresses duplicate requests", async () => {
+        const { modal } = fixture();
+        let finish!: (text: string) => void;
+        const response = new Promise<string>(resolve => { finish = resolve; });
+        mocks.latex.mockReturnValueOnce(response);
+        modal.onOpen();
+        const [copy, run] = Array.from(modal.contentEl.querySelectorAll("button"));
+        const preview = modal.contentEl.querySelector("textarea")!;
+        run.click();
+        run.click();
+        await vi.waitFor(() => expect(mocks.latex).toHaveBeenCalledOnce());
+        modal.onClose();
+        finish("late result");
+        await response;
+        expect(preview.value).toBe("");
+        expect(copy.disabled).toBe(true);
+        expect(modal.contentEl.childElementCount).toBe(0);
+    });
+
+    it("blocks animated WebP and ignores non-animation flags", () => {
+        const bytes = new Uint8Array(30);
+        bytes.set([86, 80, 56, 88], 12);
+        bytes[20] = 0x10;
+        expect(animatedImage(bytes.buffer, "webp")).toBe(false);
+        bytes[20] |= 2;
+        expect(animatedImage(bytes.buffer, "webp")).toBe(true);
+        expect(animatedImage(bytes.slice(0, 20).buffer, "webp")).toBe(false);
+    });
+
     it("blocks disabled, remote, changed and animated inputs",async()=>{
         const {modal,plugin,ctx,vault} = fixture();
         expect(canRecognizeImage(plugin,{...ctx,sourceKind:"url"})).toBe(false);

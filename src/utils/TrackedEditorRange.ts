@@ -10,6 +10,7 @@ import type {
     MarkdownView,
     TFile
 } from "obsidian";
+import { isMarkdownTableCell } from "./MarkdownSourceContext";
 import { resolveEditorView } from "./EditorViewResolver";
 
 export type TrackedRangeStatus =
@@ -125,7 +126,15 @@ export function createMappedInsertionSession(
 
     const from = editor.posToOffset(position);
     if (from < 0 || from > editorView.state.doc.length) return null;
-    editorView.dispatch({ changes: { from, insert: text } });
+    // Live Preview routes table edits through a nested editor and may defer the
+    // change. A second placeholder would then use an offset beyond the document.
+    // Commit our own table placeholders and their caret in one CM transaction.
+    const table = !editorView.state.readOnly && isMarkdownTableCell(editor, position);
+    editorView.dispatch({
+        changes: { from, insert: text },
+        selection: { anchor: from + text.length },
+        filter: !table
+    });
     const session = createMappedSession(
         editor,
         editorView,
@@ -133,16 +142,16 @@ export function createMappedInsertionSession(
         from,
         from + text.length,
         owner,
-        true
+        true,
+        table
     );
     if (!session) {
         const current = editorView.state.doc.sliceString(from, from + text.length);
         if (current === text) {
-            editorView.dispatch({ changes: { from, to: from + text.length } });
+            editorView.dispatch({ changes: { from, to: from + text.length }, filter: !table });
         }
         return null;
     }
-    editor.setCursor(editor.offsetToPos(from + text.length));
     return session;
 }
 
@@ -173,7 +182,8 @@ function createMappedSession(
     from: number,
     to: number,
     owner: TrackedEditorRangeOwner,
-    inserted: boolean
+    inserted: boolean,
+    table = false
 ): TrackedEditorRangeSession | null {
     const controller: RangeController = {
         id: `image-assistant-range-${++nextRangeId}`,
@@ -206,7 +216,7 @@ function createMappedSession(
             return false;
         }
 
-        const cursorOffset = controller.editor.posToOffset(controller.editor.getCursor());
+        const { selection, readOnly } = controller.editorView.state;
         try {
             controller.editorView.dispatch({
                 changes: {
@@ -214,14 +224,13 @@ function createMappedSession(
                     to: record.to,
                     insert: replacement
                 },
+                filter: !table || readOnly,
+                selection: selection.ranges.length === 1 && selection.main.empty && selection.main.head === record.to
+                    ? { anchor: record.from + replacement.length }
+                    : undefined,
                 effects: removeTrackedRangeEffect.of({ id: controller.id })
             });
             controller.status = "completed";
-            if (cursorOffset === record.to) {
-                controller.editor.setCursor(
-                    controller.editor.offsetToPos(record.from + replacement.length)
-                );
-            }
             return true;
         } catch {
             controller.status = "stale";

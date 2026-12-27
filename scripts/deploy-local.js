@@ -11,8 +11,13 @@ const RELEASE_FILES = ["main.js", "styles.css", "manifest.json"];
 function parseArguments(argv) {
     let vaultPath = null;
     let dryRun = false;
+    let preserveEnabled = false;
     for (let index = 0; index < argv.length; index++) {
         const argument = argv[index];
+        if (argument === "--preserve-enabled") {
+            preserveEnabled = true;
+            continue;
+        }
         if (argument === "--dry-run") {
             dryRun = true;
             continue;
@@ -30,7 +35,7 @@ function parseArguments(argv) {
     if (!vaultPath) {
         throw new Error("Missing --vault=<path>");
     }
-    return { vaultPath, dryRun };
+    return { vaultPath, dryRun, preserveEnabled };
 }
 
 function readJson(filePath, label) {
@@ -105,7 +110,8 @@ function atomicWriteText(destinationPath, content) {
 function deployLocalPlugin({
     rootPath = process.cwd(),
     vaultPath,
-    dryRun = false
+    dryRun = false,
+    preserveEnabled = false
 }) {
     const resolvedRoot = path.resolve(rootPath);
     const resolvedVault = path.resolve(vaultPath);
@@ -168,10 +174,9 @@ function deployLocalPlugin({
         enabledPluginsPath,
         "community-plugins.json"
     );
-    const normalizedEnabledPluginIds = normalizeEnabledPluginIds(
-        enabledPluginIds,
-        sourceManifest.id
-    );
+    // Validate even when an external startup manager owns enablement.
+    const normalized = normalizeEnabledPluginIds(enabledPluginIds, sourceManifest.id);
+    const normalizedEnabledPluginIds = preserveEnabled ? enabledPluginIds : normalized;
     const enabledPluginsChanged = JSON.stringify(enabledPluginIds)
         !== JSON.stringify(normalizedEnabledPluginIds);
 

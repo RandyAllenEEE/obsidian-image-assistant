@@ -14,10 +14,12 @@ interface DeploymentResult {
 }
 
 interface DeployLocalModule {
+    parseArguments(args: string[]): { vaultPath: string; dryRun: boolean; preserveEnabled: boolean };
     deployLocalPlugin(options: {
         rootPath: string;
         vaultPath: string;
         dryRun?: boolean;
+        preserveEnabled?: boolean;
     }): DeploymentResult;
     normalizeEnabledPluginIds(
         ids: readonly string[],
@@ -104,6 +106,30 @@ describe("local plugin deployment", () => {
                 hash(path.join(fixture.rootPath, "build", fileName))
             );
         }
+    });
+
+    it("updates files without changing a startup manager's enablement list", () => {
+        const fixture = createFixture(["startup-manager", "other-plugin"], true);
+        const before = fs.readFileSync(fixture.enabledPluginsPath);
+        const args = deployModule.parseArguments(["--preserve-enabled", "--vault", fixture.vaultPath]);
+        const result = deployModule.deployLocalPlugin({ ...args, rootPath: fixture.rootPath });
+
+        expect(result.enabledPluginsChanged).toBe(false);
+        expect(result.enabledPluginIds).toEqual(["startup-manager", "other-plugin"]);
+        expect(fs.readFileSync(fixture.enabledPluginsPath)).toEqual(before);
+        for (const name of ["main.js", "styles.css", "manifest.json"]) {
+            expect(hash(path.join(result.targetDirectory, name))).toBe(hash(path.join(fixture.rootPath, "build", name)));
+        }
+    });
+
+    it("validates the enabled list before writing even with --preserve-enabled", () => {
+        const fixture = createFixture([]);
+        fs.writeFileSync(fixture.enabledPluginsPath, "{}", "utf8");
+        expect(() => deployModule.deployLocalPlugin({
+            rootPath: fixture.rootPath,
+            vaultPath: fixture.vaultPath,
+            preserveEnabled: true
+        })).toThrow("must contain an array");
     });
 
     it("fails closed when community-plugins.json is malformed", () => {

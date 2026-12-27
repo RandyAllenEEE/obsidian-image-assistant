@@ -5,6 +5,7 @@ This document provides a detailed explanation of all available variables for the
 ## Table of Contents
 
 - [Basic File Information](#basic-file-information)
+- [Root-relative folders](#root-relative-folders)
 - [Date and Time Variables](#date-and-time-variables)
 - [Image Properties](#image-properties)
 - [Size Variables](#size-variables)
@@ -22,10 +23,23 @@ This document provides a detailed explanation of all available variables for the
 - `{filetype}` - File extension e.g.: "jpg", "png", "pdf"
 - `{parentfolder}` - Parent folder name e.g.: In "Documents/Photos/Vacation" → "Photos"
 - `{grandparentfolder}` - Grandparent folder name e.g.: "Documents/Photos/Vacation" → "Documents"
-- `{notepath}` - Full path of the current note e.g.: "Documents/Photos/Vacation/MyNote"
+- `{notepath}` - Full path of the current note e.g.: "Documents/Photos/Vacation/MyNote.md"
 - `{notefolder}` - Current note's folder name e.g.: In "Documents/Photos/Vacation" → "Vacation"
 - `{vaultname}` - Obsidian vault name e.g.: "My Knowledge Base"
 - `{vaultpath}` - Full vault path e.g.: "C:/Users/username/Documents/Obsidian/My Knowledge Base"
+
+### Root-relative folders
+
+Count folders from the vault root, starting with 1. For a note at `Projects/Inverter/Lab/Report.md` and an image named `scope.png`, the following templates keep attachments together at project level.
+
+| Setting | Template | Result |
+| --- | --- | --- |
+| Custom destination | `{directory:2}/assets` | `Projects/Inverter/assets` |
+| Filename stem | `{folder:2}-{imagename}` | `Inverter-scope` |
+
+- `{directory:N}` emits the first N levels as a path. Use it only in a custom destination. For a shallower note it uses all available levels. The token alone resolves to the vault root for a root note.
+- `{folder:N}` emits a single folder name. If that level is missing, processing stops and shows which template needs attention.
+- N must be a positive integer. Previewing the directory tokens does not consume naming counters. The configured conflict policy still applies to the resulting path.
 
 ## Date and Time Variables
 

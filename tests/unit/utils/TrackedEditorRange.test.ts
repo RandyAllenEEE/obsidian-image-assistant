@@ -1,3 +1,5 @@
+import { EditorState, type Extension } from "@codemirror/state";
+import { EditorContentInserter } from "../../../src/utils/EditorContentInserter";
 import { EditorView } from "@codemirror/view";
 import type { Editor, EditorPosition, MarkdownView } from "obsidian";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,12 +18,12 @@ interface Fixture {
     getCursor(): EditorPosition;
 }
 
-function createFixture(doc: string, cursor: EditorPosition): Fixture {
+function createFixture(doc: string, cursor: EditorPosition, extensions: Extension[] = []): Fixture {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const view = new EditorView({
         doc,
-        extensions: [trackedEditorRangeField],
+        extensions: [trackedEditorRangeField, ...extensions],
         parent
     });
     const toOffset = (position: EditorPosition) =>
@@ -83,6 +85,40 @@ describe("TrackedEditorRange", () => {
     afterEach(() => {
         for (const fixture of fixtures.splice(0)) fixture.view.destroy();
         document.body.empty();
+    });
+
+    it("keeps two pending table images in source order when the table editor defers changes", () => {
+        const defer = EditorState.transactionFilter.of(tr => tr.docChanged ? [] : tr);
+        const fixture = createFixture("| a | b |\n| --- | --- |\n|  | b |", { line: 2, ch: 2 }, [defer]);
+        fixtures.push(fixture);
+        const first = new EditorContentInserter(fixture.ownerView);
+        first.insertLoadingText("first.png...");
+        const second = new EditorContentInserter(fixture.ownerView);
+        second.insertLoadingText("second.png...");
+        expect(fixture.editor.getLine(2)).toBe("| first.png...second.png... | b |");
+        expect(second.insertResponseToEditor("![[b.png|190]]")).toBe(true);
+        expect(first.insertResponseToEditor("![[a.png|190]]")).toBe(true);
+        const pair = "![[a.png\\|190]]![[b.png\\|190]]";
+        expect(fixture.editor.getLine(2)).toBe("| " + pair + " | b |");
+        expect(fixture.getCursor()).toEqual({ line: 2, ch: 2 + pair.length });
+        expect(fixture.view.state.field(trackedEditorRangeField).size).toBe(0);
+    });
+
+    it("keeps normal editor filters for prose and preserves a selection made during processing", () => {
+        let writes = 0;
+        const observer = EditorState.transactionFilter.of(tr => {
+            if (tr.docChanged) writes++;
+            return tr;
+        });
+        const fixture = createFixture("not | a table", { line: 0, ch: 13 }, [observer]);
+        fixtures.push(fixture);
+        const inserter = new EditorContentInserter(fixture.ownerView);
+        inserter.insertLoadingText("loading");
+        fixture.view.dispatch({ selection: { anchor: 0, head: 3 } });
+        expect(inserter.insertResponseToEditor("![[a.png|190]]")).toBe(true);
+        expect(fixture.editor.getValue()).toBe("not | a table![[a.png|190]]");
+        expect(writes).toBe(2);
+        expect(fixture.view.state.selection.main).toMatchObject({ anchor: 0, head: 3 });
     });
 
     it("maps an inserted placeholder through ordinary edits before its range", () => {

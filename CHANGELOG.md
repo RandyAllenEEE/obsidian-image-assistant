@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 7.1.0 - 2026-12-27
 
+- Show 图像助手 in the Chinese settings sidebar, search results and installed plugin list while enabled. Keep the plugin ID and command prefix unchanged.
 - Add one-batch original image insertion, root-relative folder tokens, local image OCR preview and independent Excalidraw region exports.
 - Share reference-aware save and copy controls across crop, perspective and annotation. Preserve rotated bounds and skip unchanged exports.
 - Protect other Draw.io pages during Next AI edits and continuation, support compact cells and named styles, and omit older image payloads from new requests.
-- Preserve escaped image attributes in Markdown tables and reserve cloud upload positions before awaiting the first response.
+- Preserve escaped image attributes in Markdown tables and keep multi-image pastes in order when Live Preview reformats a cell. Reserve cloud upload positions before awaiting the first response.
 - Rebuild the disposable reference index for escaped links, simplify repeated source scans, and restore native annotation close controls on recent Obsidian versions.
+- Keep the minimum desktop version at 1.13.4. The reference cache rebuilds automatically. No note or attachment migration is required.
+
+The release's `licenses-and-source.zip` contains licenses, notices and verified corresponding source for the bundled HEIC decoder.
 
 ## 7.0.1 - 2026-12-26
 

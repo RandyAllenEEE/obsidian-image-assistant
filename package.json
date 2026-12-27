@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-image-assistant",
-	"version": "7.0.1",
+	"version": "7.1.0",
 	"private": true,
 	"description": "Process images and create editable Draw.io or Excalidraw drawings in Obsidian.",
 	"main": "main.js",

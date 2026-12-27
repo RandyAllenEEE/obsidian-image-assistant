@@ -1,7 +1,7 @@
 import { t } from "../lang/helpers";
 import en from "../lang/locale/en";
 import { SettingsTree, SearchableTab } from "../searchable-settings";
-import { App } from "obsidian";
+import type { App, Plugin } from "obsidian";
 import ImageConverterPlugin from "../main";
 import { renderOCRSettingsSection } from "./OCRSettingsSection";
 
@@ -19,7 +19,27 @@ import { renderCleanerSettingsSection } from "./sections/CleanerSettingsSection"
 import { renderOtherSettingsSection } from "./sections/OtherSettingsSection";
 import { renderDrawingSettingsSection } from "./sections/DrawingSettingsSection";
 
+/** The installed plugins list reads the in-memory manifest separately from the settings tab. */
+export function localizePluginListing(plugin: Plugin): void {
+	const { manifest } = plugin;
+	const name = t("PLUGIN_NAME");
+	if (name === en.PLUGIN_NAME || Object.isFrozen(manifest)) return;
+
+	const description = t("PLUGIN_DESCRIPTION");
+	const originalName = manifest.name;
+	const originalDescription = manifest.description;
+	manifest.name = name;
+	manifest.description = description;
+	plugin.register(() => {
+		if (manifest.name === name) manifest.name = originalName;
+		if (manifest.description === description) manifest.description = originalDescription;
+	});
+}
+
 export class ImageConverterSettingTab extends SearchableTab {
+	// Obsidian reads this label when registering the tab for its sidebar and search.
+	name = t("PLUGIN_NAME");
+
 	constructor(app: App, private plugin: ImageConverterPlugin) {
 		super(app, plugin);
 	}

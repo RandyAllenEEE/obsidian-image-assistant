@@ -56,6 +56,61 @@ describe("smart image save", () => {
         await options?.writeCopy?.();
         expect(editor.getValue()).toBe(link+" | "+link.replace("pic.png","pic-edit.png"));
     });
+    it.each(["Only here", "Overwrite original"])("respects the explicit %s choice when the index is unavailable", async choice => {
+        const { save, editor, original, plugin } = fixture();
+        plugin.referenceIndexService.inspectLocalFile.mockRejectedValueOnce(new Error("offline"));
+        const open = vi.spyOn(Modal.prototype, "open").mockImplementation(function(this: Modal) {
+            const buttons = Array.from(this.contentEl.querySelectorAll("button"));
+            const button = buttons.find(node => node.textContent === choice);
+            expect(button).toBeDefined();
+            button!.click();
+            this.onClose();
+        });
+        try {
+            const options = await save.prepare(false, new ArrayBuffer(10), () => true);
+            expect(await options?.beforeWrite?.()).toBe(true);
+            if (choice === "Only here") {
+                await options!.writeCopy!();
+                expect(editor.getValue()).toBe(original.replace(/pic\.png(?=[^|]*$)/, "pic-edit.png"));
+            } else {
+                expect(options?.writeCopy).toBeUndefined();
+                expect(editor.getValue()).toBe(original);
+                editor.replaceRange("typing", { ch: 0 }, { ch: 0 });
+                expect(await options?.beforeWrite?.()).toBe(false);
+            }
+        } finally { open.mockRestore(); }
+    });
+
+    it("keeps concurrent edits when the note changes during copy creation", async () => {
+        const { save, editor, view, original, plugin } = fixture();
+        const options = await save.prepare(true, new ArrayBuffer(5), () => true);
+        const create = plugin.folderAndFilenameManagement.createUniqueBinary;
+        create.mockImplementationOnce(async () => {
+            editor.replaceRange("new text ", { ch: 0 }, { ch: 0 });
+            return fakeTFile({ path: "assets/pic-edit-1.png" });
+        });
+        await expect(options!.writeCopy!()).rejects.toThrow("assets/pic-edit-1.png");
+        expect(editor.getValue()).toBe("new text " + original);
+        expect(view.save).not.toHaveBeenCalled();
+    });
+
+    it("cannot silently overwrite with incomplete coverage or when no link is selected", async () => {
+        const { plugin, snapshot, ctx, save } = fixture();
+        snapshot.uncertainFiles = ["another.md"];
+        expect(isOnlyOccurrence(snapshot, ctx)).toBe(false);
+        const unbound = new ImageEditSave(plugin as any, null, fakeTFile({ path: "assets/pic.png" }));
+        const open = vi.spyOn(Modal.prototype, "open").mockImplementation(function(this: Modal) {
+            expect(this.contentEl.textContent).not.toContain("Only here");
+            this.onClose();
+        });
+        try {
+            expect(await unbound.prepare(false, new ArrayBuffer(2), () => true)).toBeNull();
+            expect(open).toHaveBeenCalledOnce();
+            expect(await save.prepare(false, new ArrayBuffer(2), () => false)).toBeNull();
+            expect(open).toHaveBeenCalledOnce();
+        } finally { open.mockRestore(); }
+    });
+
     it("prompts when shared and returns without writing on dismissal", async () => {
         const {save,snapshot,plugin} = fixture();
         snapshot.referenceCount++;

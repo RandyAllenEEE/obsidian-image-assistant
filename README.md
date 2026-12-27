@@ -1,6 +1,8 @@
 # Image Assistant
 
-**Image Assistant** is a powerful all-in-one image management plugin for Obsidian, deeply integrating **local image processing**, **cloud image hosting**, and **OCR recognition**. It seamlessly handles everything from paste to publish.
+**Image Assistant** processes pasted images, edits local attachments, runs OCR and connects Obsidian to Draw.io and Excalidraw. It requires Obsidian Desktop 1.13.4 or later.
+
+[中文使用说明与验证记录](docs/image-workflows.md) · [Installation](#-installation) · [Changelog](CHANGELOG.md)
 
 > This plugin is built upon and inspired by **[Image Converter](https://github.com/xRyul/obsidian-image-converter)**, **[Image Auto Upload](https://github.com/renmu123/obsidian-image-auto-upload-plugin)**, and **[Image2LaTEX](https://github.com/Hugo-Persson/obsidian-ocrlatex)**.
 
@@ -11,7 +13,7 @@
 - 🖼️ **Local Processing** — Convert, compress, resize, and rename images directly in your vault. WEBP, PNG, JPEG, AVIF, HEIC, TIFF, BMP, GIF, SVG supported.
 - ☁️ **Cloud Upload** — Upload to PicGo/PicList with one click. Batch upload entire notes, folders, or your whole vault.
 - 🔍 **Smart Reference Tracking** — Automatically updates every image link across your vault when files are renamed or replaced.
-- ✂️ **OCR & LaTeX** — Extract text and math from clipboard images using LLM, SimpleTex, Texify, or Pix2Tex.
+- ✂️ **OCR & LaTeX** — Extract text and math from clipboard images or selected local attachments using LLM, SimpleTex, Texify, or Pix2Tex.
 - 🎨 **Annotation & Editing** — Draw, arrow, stamp, and markup images directly within Obsidian.
 - 📐 **Native Resize** — Uses Obsidian 1.13.4's Live Preview image resize interaction and canonical pipe dimensions.
 - 🖼️ **Image Alignment** — Align images left/center/right with optional text wrap.
@@ -22,60 +24,15 @@
 
 ---
 
-## Unreleased changes
+## What's New in v7.1.0
 
-- Run **Toggle original files for next local image paste or drop** to keep the incoming bytes for one local batch. Run it again to cancel. Naming, folders, display width and the four existing conflict choices still apply. The clipboard may already have converted the original to PNG.
-- In **More image actions**, **Recognize image text…** shows the configured LaTeX or Markdown provider before sending a local static image. Choose **Recognize** to start, then review and copy the result. Closing the dialog discards the preview. The OCR switch controls this action.
-- **Save as copy** creates a sibling `-edit` image and changes only the clicked link. Normal Save overwrites automatically only for a single confirmed reference. Shared images and uncertain reference counts prompt for a decision. Changes to the original or the open note can require reopening the editor.
-- In **Crop**, use **Perspective** to place four corners clockwise from the top left. Select a ratio before correction. Apply the preview and drag the preselected rectangle to include surrounding content. Reset restores the original photo. Extremely distorted or oversized projections are rejected.
-- Use `{directory:2}/assets` in a custom folder path to keep the first two levels from the vault root. `{folder:2}` inserts just the second directory name. A shorter path uses the available levels for `directory` and reports the missing level for `folder`. The settings preview expands only those directory tokens.
-- On a saved Excalidraw embed, **Export this embed as PNG/SVG** uses the installed plugin's [public embed renderer](https://github.com/zsviczian/obsidian-excalidraw-plugin/blob/2.30.0/docs/API/utility.md#rendermarkdowndrawingembed). It creates a separate `-export` file beside the drawing. The source, managed previews and note stay unchanged.
-- Next AI edits the active page and checks the page identity, revision and exported model before saving. Keep the diagrams.net embed URL separate from the Next AI service URL. Image Assistant continues to use its own chat panel.
+- In Chinese, look for **图像助手** in Settings → Community plugins. The sidebar, settings search and installed plugin description follow the interface language while enabled. The command palette prefix remains `Image Assistant`.
+- [Keep the next local batch in its original format](#paste-mode-local) and use root-relative folder templates. Your existing naming and conflict rules still apply.
+- [Recognize text in local attachments](#ocr--latex--markdown) with a provider preview and an explicit send button.
+- [Correct perspective and save a copy](#crop-and-annotation) without redirecting other references to a shared image.
+- [Export an Excalidraw embed](#excalidraw-native-bridge) as an independent PNG or SVG. [Next AI edits](#optional-next-ai-drawio-assistant) keep other Draw.io pages intact.
 
-[中文使用说明与验证记录](docs/image-workflows.md)
-
-## What's New in v7.0.1
-
-Use Obsidian controls for OCR, drawing, cropping, annotation and batch operations. Choose cleanup folders from the vault and navigate annotation colors, backgrounds and presets with the keyboard.
-
-## What's New in v7.0.0
-
-Use native settings search for captions, OCR, drawings and image processing. Table captions respect width and alignment. Captions hide while editing image source, and rapid drawing changes no longer close a re-enabled editor. Existing settings and secret references are preserved.
-
-## What's New in v6.0.2
-
-Align the settings layout and keep short drawing dropdowns on the same row in narrow windows. Use Obsidian search in the variable browser and keep long variables within their columns. Support keyboard navigation of local-processing tabs and keyboard copying of variables.
-
-## What's New in v6.0.1
-
-Draw.io reuses the same drawing tab during concurrent opens and reveals saved background tabs before accessing their editor. An export or save failure keeps the current draft available for manual retry. Drawing load failures show an error and release the editor iframe when one was created.
-
-## What's New in v6.0.0
-
-Version 6.0.0 adds first-class drawing workflows and makes Obsidian's native image layout the single source of truth.
-
-1. **Draw.io workspace**: Create and edit `.drawio.svg` diagrams through a configurable standard embed endpoint, with revision-aware Vault saves and optional Next AI Draw.io assistance.
-2. **Excalidraw bridge**: Create and reopen native Excalidraw drawings through the separately installed plugin's public automation API, without bundling React or Excalidraw.
-3. **Unified image layout**: Local files, network images, Draw.io SVG, and Excalidraw source/preview renders share the same alignment and Caption ownership rules.
-4. **Obsidian-native resize**: The custom drag handles, wheel listener, reading-mode visual resize, cursor relocation, and related settings were removed. Live Preview resizing is now owned by Obsidian 1.13.4 or newer.
-5. **Preserved processing controls**: Physical image conversion/resizing and insertion-time embed-size presets remain available; only the competing interactive DOM resize layer was removed.
-6. **Safer drawing semantics**: Editable drawing sources and managed previews are protected from destructive image mutations while retaining compatible reference, alignment, Caption, and copy actions.
-
-Upgrade notes:
-
-- Obsidian 1.13.4 or newer is required, and the plugin remains desktop-only.
-- The canonical plugin ID remains `obsidian-image-assistant`.
-- Existing links, canonical PipeSyntax, Caption settings, and attachment names require no migration.
-- Removed interactive-resize settings in existing `data.json` are ignored automatically. Resize images in Live Preview with Obsidian's native control.
-- Obsidian's native resize keeps aspect ratio and owns its editor selection/drag lifecycle. The removed Image Assistant implementation's edge handles, unlocked aspect ratio, wheel shortcuts, and Reading Mode-only visual size are not migrated.
-
-> **🚀 v4.0.0 Major Update**:
-> 1. **Modular Architecture**: Complete refactoring of core handlers and UI modals for better performance and extensibility.
-> 2. **i18n Refinement**: Standardized internationalization with parametric translation support across the entire plugin.
-> 3. **Secret Storage**: Sensitive API keys migrated to Obsidian's native Secret Storage (requires Obsidian v1.11.4+).
-> 4. **Stability**: Improved link reference management and concurrent processing reliability.
-
----
+**Upgrading from 7.0.x** · Keep your existing plugin directory, settings and sidecar files. The plugin rebuilds its reference index automatically. No notes or attachments need migration. See [earlier versions](CHANGELOG.md) for older upgrade notes.
 
 ## Drawing engines
 
@@ -106,7 +63,7 @@ Next AI is a child setting of Draw.io and communicates with the HTTP API of an u
 
 The assistant streams text and reasoning and supports `display_diagram`, `edit_diagram`, and `append_diagram`. Server-executed tools such as `get_shape_library` pass through without being reimplemented by the plugin; an unknown client-side tool returns a structured compatibility result instead of hanging the chat. Every change is validated as a transaction, checked against the current canvas revision and active page, reloaded into Draw.io, exported back to editable SVG, and confirmed in the Vault before a successful tool result is returned.
 
-Each request includes the complete latest diagram XML. This gives the model semantic layout context—page structure, cell coordinates and sizes, styles, layers, and connections. On multi-page files, `edit_diagram` is restricted to the active page and PNG/VLM exports explicitly render that page, while `.drawio.svg` saves retain every page. Pixel-level context is sent only for attached images, an explicitly attached canvas screenshot, or optional visual validation.
+Each request carries the active page's XML, including cell coordinates, styles, layers and connections. The previous XML is included only for the same page. Editing, redrawing and continuing a diagram check that the active page and revision still match. A saved `.drawio.svg` keeps every page. Attached images from older messages stay in the local history. The latest user message can send images and an explicitly attached canvas screenshot. Visual validation can also send the active page as PNG.
 
 Visual validation has three modes. **Disabled** makes no screenshot request. **Configured user model** (recommended) sends the current-page PNG directly to the configured OpenAI-compatible Base URL/API key/model, so that model must support image input. **Next AI server** uses the deployment's optional `/api/validate-diagram` endpoint and its server-side validation model. The stock Next AI endpoint returns the same empty `valid` result when validation is disabled, unconfigured, unsupported, or fails; because the response contains no execution marker, Image Assistant labels an empty success only as “server reported” rather than claiming a verified VLM pass. A reported issue still enters the bounded automatic improvement loop, and any unavailable validator leaves the already-saved diagram intact.
 
@@ -116,7 +73,7 @@ Messages can be copied, edited, retried, or regenerated from an earlier user mes
 
 Prompt templates support title, description, body, pinning, creation/update timestamps, usage counts, search, create/edit/copy/delete, and JSON import/export. They use the separate atomic `<vault>/.obsidian/plugins/obsidian-image-assistant/next-ai-templates.json` sidecar; older templates in `data.json` migrate on first use. Built-in examples are generated in memory and are not persisted unless copied. The provider remains intentionally fixed to OpenAI-compatible Base URL + API Key + one model ID.
 
-Security note: the configured Next AI deployment receives the current diagram XML, user text, extracted URL/document content, explicitly attached images, its access code, and BYOK provider credentials. Server-mode VLM additionally sends it the active-page PNG; user-model VLM sends that PNG and API key directly to the configured OpenAI-compatible endpoint. Remote cleartext HTTP is blocked by default for both destinations; loopback HTTP is allowed for local development, and non-loopback HTTP requires an explicit opt-in. Credential-bearing desktop requests reject redirects.
+The configured Next AI deployment receives active-page XML, user text, extracted URL/document content, the latest user message’s images, its access code, and BYOK provider credentials. Server-mode VLM additionally sends it the active-page PNG; user-model VLM sends that PNG and API key directly to the configured OpenAI-compatible endpoint. Remote cleartext HTTP is blocked by default for both destinations; loopback HTTP is allowed for local development, and non-loopback HTTP requires an explicit opt-in. Credential-bearing desktop requests reject redirects.
 
 The official `embed.diagrams.net` editor may log a harmless `/notifications` 404 from its own origin. Image Assistant does not enable `offline=1` or `extAuth=1` merely to hide it because those flags change editor behavior.
 
@@ -140,6 +97,8 @@ The external plugin remains the sole owner of its View, saving, resources, scrip
 
 Excalidraw sources and previews that resolve uniquely to a source are protected from in-place conversion, compression, crop, annotation, destructive batch processing, and upload-link replacement. Ordinary SVG/PNG files—including Excalidraw-looking previews without a reliable source—remain ordinary images.
 
+To export a specific region, save the note, right-click the rendered embed and choose **Export this embed as PNG** or **Export this embed as SVG**. The installed plugin's [public embed renderer](https://github.com/zsviczian/obsidian-excalidraw-plugin/blob/2.30.0/docs/API/utility.md#rendermarkdowndrawingembed) must support that embed. The new `-export` file sits beside the drawing. It is independent of the managed preview. Ambiguous links and Markdown-only results do not produce files.
+
 Right-clicking an exactly resolved native Excalidraw render or managed preview retains Image Assistant's safe shared actions: edit link caption/size/alignment, copy the rendered image or Base64, remove a reviewed reference, and open the verified source in the editor. Generated SVG/PNG previews may be uploaded only as independent copies; Markdown sources are never sent to an image host as though they were pixels. Standard same-stem source/preview renames are serialized, collision-checked, revision-checked, performed previews-first, and rolled back as a group when a later move fails. Physical source deletion cleans up only unreferenced, unchanged sibling previews after the source is safely removed; referenced or concurrently changed previews are retained and reported.
 
 ---
@@ -156,7 +115,11 @@ Offline-first, optimizes your vault archive.
 - **Auto-compress**: Reduce file size with quality control, pngquant, or FFmpeg.
 - **Auto-rename**: Rename using templates like `{notename}-{timestamp}`, `{MD5:time}`, or `{sha256:image:12}`.
 - **Embed-size planning**: Auto-calculate and inject Obsidian's official width (`|300`) or exact width-by-height (`|640x360`) syntax.
-- **Smart conflict resolution**: Skip, reuse, increment, or overwrite duplicates.
+- **Name conflicts** — Skip, reuse the existing path, increment the name or overwrite the file.
+
+Run **Toggle original files for next local image paste or drop** to skip conversion, compression and pixel resizing once. Run it again to cancel. The next handled local batch still uses your destination, filename, conflict rules and display width. The original bytes are those supplied by the clipboard or drop source. Some applications already convert copied images to PNG.
+
+Use `{directory:2}/assets` in a custom destination to retain up to two levels from the vault root. Use `{folder:2}` in a filename for the second directory name. See the [variables guide](docs/Variables%20Reference%20Guide.md#root-relative-folders).
 
 Naming templates are evaluated once per paste/drop operation. Date variables,
 `{timestamp}`, random values, folder templates, and filename templates share the
@@ -194,7 +157,9 @@ Set `image_paste_mode: local|cloud|disabled` in a note's frontmatter to override
 Available any time via the **Command Palette** or right-click menu:
 
 ### OCR / LaTeX / Markdown
-Converts clipboard images (e.g. screenshots of equations) into text.
+For a saved local PNG, JPEG, WebP or BMP, right-click the image and choose **More image actions → Recognize image text…**. Check the filename, provider and service address, choose LaTeX or Markdown and click **Recognize** to send. Review the result before copying. Closing the dialog discards the preview. A request already sent may still complete on the provider. Animated PNG and WebP are skipped.
+
+For clipboard images, use the command palette.
 
 | Command | Output |
 |---------|--------|
@@ -223,16 +188,22 @@ Image Assistant aims for practical feature parity with its source plugins rather
 - Cloud source deletion is confirmation-based in upload review dialogs instead of an automatic global toggle.
 - OCR includes the original provider styles plus the newer LLM/Ollama-compatible provider.
 
-### Image Annotation
-Draw, arrow, stamp text, and markup images directly inside Obsidian.
+### Crop and annotation
 
-- Pencil, arrow, and text tools
-- 3 color pickers, opacity, blend mode, stroke size
-- 3 preset slots per tool type (drawing / arrow / text)
-- Undo/Redo (Ctrl+Z / Ctrl+Shift+Z)
-- Saves directly to the original file
+Choose **Crop/Rotate/Flip → Perspective** and drag the four corners clockwise from the top left. Set the target aspect ratio before applying the preview. Adjust the preselected rectangle to include more of the surrounding image, or reset to the original. Crossed corners and oversized projections are rejected.
 
-In-place crop and annotation are offered for JPEG, PNG, WebP, and AVIF. Export bytes are verified before overwrite; when the runtime encoder falls back to another format, the original file is preserved.
+Use **Annotate image** to add arrows, text and freehand marks. Annotations are flattened when saved. See the [annotation guide](docs/Annotation%20tool.md).
+
+| Action | Effect |
+| --- | --- |
+| Save with one verified reference | Updates the original in place. |
+| Save with shared or uncertain references | Asks before writing. **Only here** changes the selected link. **Overwrite original** changes the file for all references. |
+| Save as copy | Creates a sibling `-edit` file and redirects only the selected link. A name collision adds a number. |
+| Cancel | Leaves the file and links unchanged. |
+
+Copy actions require a uniquely identified link. If the note or source changes, reopen the editor. If updating the note fails after creating a copy, the notice shows its path. Check that file before trying again.
+
+Crop and annotation support JPEG, PNG, WebP and AVIF when the encoder is available. The plugin verifies the output format before writing.
 
 ### Batch Operations
 Process or upload multiple images at once:
@@ -316,7 +287,7 @@ editor, file, and URL menus. It does not suppress the native menu or create a
 separate fallback menu when Obsidian emits no menu event.
 
 - **Resolved local images**: edit properties, open, cut/copy, copy as Base64,
-  convert/compress, crop, annotate, upload, delete references or source, and
+  convert/compress, crop, annotate, recognize text, upload, delete references or source, and
   reveal in Obsidian or the system explorer.
 - **Resolved network images**: edit properties, open, cut, download to the
   vault, and inspect deletion choices.
@@ -377,8 +348,7 @@ Image Assistant requires desktop Obsidian 1.13.4 or newer.
 
 *Or install via BRAT: search for `RandyAllenEEE/obsidian-image-assistant` in BRAT.*
 
-For local development, build and deploy with the manifest ID as the target
-directory:
+For local development, run the following command from the repository. It uses the manifest ID for the target folder.
 
 ```powershell
 npm run deploy:local -- --vault="E:\path\to\vault"
@@ -386,7 +356,9 @@ npm run deploy:local -- --vault="E:\path\to\vault"
 
 The deploy command preserves plugin data, atomically replaces the three release
 artifacts, removes the legacy `image-assistant` enablement entries, and enables
-`obsidian-image-assistant`. Add `--dry-run` to validate without writing.
+`obsidian-image-assistant`. Add `--dry-run` to preview the deployment without modifying the vault.
+
+If a startup manager controls plugin loading, add `--preserve-enabled` to replace only the three build files. This leaves `community-plugins.json` byte-for-byte unchanged and preserves delayed startup.
 
 ### Publishing
 
@@ -403,25 +375,27 @@ Run the checks in [the release workflow](.github/workflows/release.yml) and push
 
 ### Runtime Smoke Test
 
-Release candidates can be checked against a running desktop Obsidian instance started with a local DevTools port:
+Use a disposable vault and a separate Electron profile. Open `Acceptance.md` with two image embeds captioned `Local caption` and `Network caption`. The second embed needs a reachable HTTP image. The [Chinese testing guide](docs/image-workflows.md#桌面测试复现) includes a loopback fixture.
+
+Run the script after starting Obsidian with its local DevTools port enabled.
 
 ```bash
-npm run smoke:obsidian -- --port=9229 --version=6.0.0 --note=Acceptance.md
+npm run smoke:obsidian -- --port=9229 --version=7.1.0 --note=Acceptance.md
 ```
 
-Start Obsidian with an isolated Electron profile before running the command. On Windows, for example:
+For example, on Windows you can launch a separate profile from the repository root.
 
 ```powershell
 & "$env:LOCALAPPDATA\Obsidian\Obsidian.exe" `
-  --user-data-dir="$env:TEMP\obsidian-image-assistant-smoke" `
+  --user-data-dir="$PWD\node_modules\.ia-work\ia-obsidian-1134-research\profile" `
   --remote-debugging-port=9229
 ```
 
 The harness waits up to 30 seconds for CDP by default. Use `--cdp-wait-ms=60000` for slower startup and `--cdp-request-timeout-ms=90000` for extended checks on slower machines; `--help` lists all options.
 
-The smoke test verifies plugin loading, command registration, settings navigation, local and network captions in Reading Mode and Live Preview, repeated-network-URL alignment and bounds, Source Mode cleanup, and unload/reload cleanup. Use `--enable-community-plugins=true` only with an isolated Obsidian profile; it explicitly disables Restricted Mode for that profile.
+The smoke test verifies plugin loading, command registration, the localized settings tab and sidebar, metadata restoration after unload, local and network captions in Reading Mode and Live Preview, repeated-network-URL alignment and bounds, Source Mode cleanup, and unload/reload cleanup. Use `--enable-community-plugins=true` only with an isolated Obsidian profile; it explicitly disables Restricted Mode for that profile.
 
-Add `--extended=true` only for a disposable vault. Extended smoke creates local paste/drop fixtures, opens and closes all nine scope/mode batch entries, and verifies that Fabric annotation renders a non-empty canvas and releases its modal state.
+Add `--extended=true` only for a disposable vault. Extended smoke checks the installed plugin name and description, pastes two original PNGs into a table and verifies the saved link order, then checks that a new drop resumes WebP conversion. It opens and closes all nine batch entry points and verifies that Fabric annotation renders a non-empty canvas and releases its modal state.
 
 Network downloads prefer Electron's streaming network stack, which enforces the byte limit while data arrives and validates every redirect target. If that API is unavailable, Image Assistant uses a restricted `requestUrl` fallback that requires `Content-Length`; the fallback cannot abort the underlying transfer or verify the final redirect URL.
 

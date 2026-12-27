@@ -28,7 +28,7 @@ import { BatchImageProcessor } from "./local/BatchImageProcessor";
 import { UploadHistoryManager } from "./utils/UploadHistoryManager";
 
 // Settings tab and all DEFAULTS
-import { ImageConverterSettingTab } from "./settings/ImageAssistantSettings";
+import { ImageConverterSettingTab, localizePluginListing } from "./settings/ImageAssistantSettings";
 import { ImageAssistantSettings, DEFAULT_SETTINGS } from "./settings/defaults";
 import { LocalLinkSettings } from "./settings/types";
 import { VaultReferenceManager } from "./utils/VaultReferenceManager";
@@ -150,6 +150,8 @@ export default class ImageConverterPlugin extends Plugin {
         // ✅ 立即注册所有命令（在 onLayoutReady 之前）
         // 这确保命令可以在 Obsidian 设置界面中绑定快捷键
         this.registerAllCommands();
+        // Register commands first so their searchable Image Assistant prefix stays stable.
+        localizePluginListing(this);
 
         // Initialize Image State Manager (Coordinator)
         this.imageStateManager = new ImageStateManager(this.app, this);

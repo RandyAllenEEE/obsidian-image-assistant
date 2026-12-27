@@ -1,3 +1,4 @@
+import type { Editor, EditorPosition } from "obsidian";
 import { decodeTableLink } from "./TableImageLink";
 import {
     getAllImageLinks,
@@ -138,6 +139,12 @@ function markTableRows(lines: MarkdownSourceLineState[]): void {
             i++;
         }
     }
+}
+
+export function isMarkdownTableCell(editor: Editor, { line, ch }: EditorPosition): boolean {
+    if (typeof editor.getValue !== "function" || !editor.getLine(line)?.includes("|")) return false;
+    const row = MarkdownSourceContextIndex.create(editor.getValue()).getLineStates()[line];
+    return !!row?.table?.cells.some(cell => ch >= cell.from && ch <= cell.to);
 }
 
 const DEFAULT_SCAN_OPTIONS: Required<MarkdownSourceScanOptions> = {

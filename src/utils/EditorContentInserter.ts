@@ -1,4 +1,4 @@
-import { MarkdownSourceContextIndex } from "./MarkdownSourceContext";
+import { isMarkdownTableCell } from "./MarkdownSourceContext";
 import { encodeTableLink } from "./TableImageLink";
 import {
     Editor,
@@ -53,14 +53,8 @@ export class EditorContentInserter {
             session.release();
             return false;
         }
-        if (res.startsWith("![") && res.includes("|") && typeof this.editor.getValue === "function") {
-            const { line, ch } = session.start;
-            if (this.editor.getLine(line)?.includes("|")) {
-                const row = MarkdownSourceContextIndex.create(this.editor.getValue()).getLineStates()[line];
-                if (row?.table?.cells.some(cell => ch >= cell.from && ch <= cell.to)) {
-                    res = encodeTableLink(res);
-                }
-            }
+        if (res.startsWith("![") && res.includes("|") && isMarkdownTableCell(this.editor, session.start)) {
+            res = encodeTableLink(res);
         }
         return session.replace(res);
     }

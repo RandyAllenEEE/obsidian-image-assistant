@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const releaseManifest = require('../manifest.json');
 const DEFAULT_COMMAND_IDS = [
     'process-all-vault-images',
     'process-all-images-current-note',
@@ -13,6 +14,7 @@ const DEFAULT_COMMAND_IDS = [
     'download-network-images-folder',
     'download-network-images-vault',
     'configure-paste-mode-current-note',
+    'keep-next-local-images-original',
     'ocr-latex-multiline',
     'ocr-latex-inline',
     'ocr-markdown',
@@ -147,6 +149,120 @@ async function getPageTarget(port, waitMs) {
     );
 }
 
+// Evaluated in the isolated Obsidian renderer, without Node-side closures.
+async function checkPasteDispatch(pluginId) {
+    const { plugins, workspace, vault, commands } = globalThis.app;
+    const plugin = plugins.plugins[pluginId];
+    await plugin.componentsReady;
+    const prefix = 'ia-smoke-' + Date.now() + '-';
+    const owns = file => file.basename.startsWith(prefix);
+    if (vault.getFiles().some(owns)) throw new Error('Paste fixture name collision');
+    const fixtures = () => vault.getFiles().filter(owns);
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitUntil = async predicate => {
+        const deadline = Date.now() + 10000;
+        while (!predicate() && Date.now() < deadline) await pause(50);
+        return predicate();
+    };
+    const canvas = document.createElement('canvas');
+    canvas.width = 500;
+    canvas.height = 300;
+    canvas.getContext('2d').fillRect(0, 0, 250, 300);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const original = new Uint8Array(await png.arrayBuffer());
+    const transfer = (...suffixes) => {
+        const data = new DataTransfer();
+        for (const suffix of suffixes) {
+            data.items.add(new File([png], prefix + suffix + '.png', { type: 'image/png' }));
+        }
+        return data;
+    };
+
+    const { pasteHandling, localProcessing: local } = plugin.settings;
+    const originalMode = pasteHandling.mode;
+    const note = await vault.create(prefix + 'note.md', '| a | b |\n| --- | --- |\n|   | b |\n\n');
+    const leaf = workspace.getLeaf('tab');
+    try {
+        await leaf.openFile(note, { state: { mode: 'source', source: false }, active: true });
+        await pause(500);
+        const view = leaf.view;
+        const editor = view.editor;
+        const text = editor.getValue();
+        const paste = (...suffixes) => {
+            const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+            Object.defineProperty(event, 'clipboardData', { value: transfer(...suffixes) });
+            workspace.trigger('editor-paste', event, editor, view);
+            return event.defaultPrevented;
+        };
+        const images = () => fixtures().filter(item => item !== note);
+        pasteHandling.mode = 'disabled';
+        const intercepted = paste('disabled');
+        await pause(250);
+        const disabled = {
+            defaultPrevented: intercepted,
+            textChanged: editor.getValue() !== text,
+            createdFiles: images().length
+        };
+
+        pasteHandling.mode = 'local';
+        const config = plugin.settings.localProcessing = structuredClone(local);
+        Object.assign(config.conversion, {
+            outputFormat: 'WEBP', resizeMode: 'Width', desiredWidth: 45,
+            allowLargerFiles: true, skipConversionPatterns: ''
+        });
+        Object.assign(config.embedResize, { resizeDimension: 'width', width: 190 });
+        const toggle = () => commands.executeCommandById(pluginId + ':keep-next-local-images-original');
+        const toggled = toggle() && toggle() && toggle();
+        editor.setCursor({ line: 2, ch: 2 });
+        const pasted = paste('a', 'b');
+        const firstLink = prefix + 'a.png\\|190';
+        const secondLink = prefix + 'b.png\\|190';
+        const linked = await waitUntil(() => {
+            const line = editor.getLine(2);
+            return line.includes(firstLink) && line.indexOf(secondLink) > line.indexOf(firstLink);
+        });
+        const pair = images();
+        const preserved = await Promise.all(pair.map(async file => {
+            const bytes = new Uint8Array(await vault.readBinary(file));
+            return bytes.length === original.length && bytes.every((value, index) => original[index] === value);
+        }));
+
+        editor.setCursor({ line: editor.lineCount() - 1, ch: 0 });
+        const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(drop, 'dataTransfer', { value: transfer('next') });
+        const posAtMouse = editor.posAtMouse;
+        editor.posAtMouse = () => editor.getCursor();
+        try {
+            workspace.trigger('editor-drop', drop, editor, view);
+        } finally {
+            editor.posAtMouse = posAtMouse;
+        }
+        const converted = prefix + 'next.webp';
+        await waitUntil(() => editor.getValue().includes(converted));
+        await view.save();
+        const saved = await vault.read(note);
+        const output = images().find(file => file.name === converted);
+        const bitmap = output && await createImageBitmap(new Blob([await vault.readBinary(output)]));
+        const resized = bitmap?.width === 45 && bitmap.height === 27;
+        bitmap?.close();
+        return {
+            disabled,
+            paste: {
+                defaultPrevented: pasted, toggled,
+                originals: pair.length === 2 && preserved.every(Boolean),
+                linkInserted: linked && saved.includes(firstLink) && saved.includes(secondLink)
+            },
+            drop: { defaultPrevented: drop.defaultPrevented, resized, linkInserted: saved.includes(converted) }
+        };
+    } finally {
+        pasteHandling.mode = originalMode;
+        plugin.settings.localProcessing = local;
+        plugin.consumeOriginalBatch();
+        leaf.detach();
+        for (const file of fixtures()) await vault.delete(file, true);
+    }
+}
+
 async function main() {
     if (process.argv.slice(2).includes('--help')) {
         printHelp();
@@ -277,11 +393,40 @@ async function main() {
             const open = !!setting?.containerEl?.isConnected
                 || !!(setting?.win && !setting.win.closed)
                 || !!document.querySelector('.modal.mod-settings, .settings-modal');
-            setting?.close?.();
-            return { executed, open, activeTabId };
+            // Recent desktop versions open settings in a separate document.
+            const root = setting?.activeTab?.containerEl?.ownerDocument ?? document;
+            const tabName = setting?.activeTab?.name;
+            const sidebar = root.querySelector('.vertical-tab-nav-item.is-active')?.textContent?.trim();
+            const language = document.documentElement.lang;
+            let listing;
+            try {
+                if (${extended} && open) {
+                    setting.openTabById('community-plugins');
+                    await new Promise(resolve => setTimeout(resolve, 350));
+                    const row = setting.activeTab.containerEl.querySelector('[data-plugin-id="${pluginId}"]');
+                    listing = {
+                        name: row?.querySelector('.setting-item-name')?.firstChild?.textContent?.trim(),
+                        description: row?.querySelector('.setting-item-description')?.textContent?.trim()
+                    };
+                }
+            } finally {
+                setting?.close?.();
+            }
+            return { executed, open, activeTabId, language, tabName, sidebar, listing };
         })()`);
         if (!settings.executed || !settings.open || settings.activeTabId !== pluginId) {
             failures.push(`settings command failed: ${JSON.stringify(settings)}`);
+        }
+
+        const chinese = /^zh(?:[-_]|$)/i.test(settings.language);
+        const expectedName = chinese ? '图像助手' : releaseManifest.name;
+        const expectedDescription = chinese
+            ? '处理图片，并在 Obsidian 中创建可编辑的 Draw.io 或 Excalidraw 绘图。'
+            : releaseManifest.description;
+        if (settings.tabName !== expectedName || settings.sidebar !== expectedName
+            || (extended && (settings.listing?.name !== expectedName
+                || settings.listing?.description !== expectedDescription))) {
+            failures.push(`incorrect settings localization: ${JSON.stringify(settings)}`);
         }
 
         progress('checking reading-mode captions');
@@ -812,105 +957,7 @@ async function main() {
             }
 
             progress('checking disabled/local paste and local drop dispatch');
-            pasteDispatch = await client.evaluate(`(async () => {
-                const application = globalThis.app;
-                const plugin = application.plugins.plugins[${JSON.stringify(pluginId)}];
-                await plugin.componentsReady;
-                const file = application.vault.getAbstractFileByPath(${JSON.stringify(notePath)});
-                const leaf = application.workspace.activeLeaf;
-                if (!file || !leaf) throw new Error('Acceptance editor leaf was not found');
-                await leaf.setViewState({
-                    type: 'markdown',
-                    state: { file: file.path, mode: 'source', source: false },
-                    active: true
-                });
-                await new Promise(resolve => setTimeout(resolve, 500));
-                const editor = leaf.view.editor;
-                const originalMode = plugin.settings.pasteHandling.mode;
-                const originalPatterns = plugin.settings.localProcessing.conversion.skipConversionPatterns;
-                const initialPaths = new Set(application.vault.getFiles().map(item => item.path));
-                const originalText = editor.getValue();
-
-                const makeImageFile = name => {
-                    const binary = atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8AARAwMDAxQAAAjAQHn6w0EAAAAAElFTkSuQmCC');
-                    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-                    return new File([bytes], name, { type: 'image/png' });
-                };
-                const makeClipboardEvent = name => {
-                    const transfer = new DataTransfer();
-                    transfer.items.add(makeImageFile(name));
-                    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
-                    Object.defineProperty(event, 'clipboardData', { value: transfer });
-                    return event;
-                };
-                const waitForNewFiles = async expected => {
-                    const deadline = Date.now() + 15000;
-                    while (Date.now() < deadline) {
-                        const created = application.vault.getFiles()
-                            .filter(item => !initialPaths.has(item.path));
-                        if (created.length >= expected) return created;
-                        await new Promise(resolve => setTimeout(resolve, 100));
-                    }
-                    return application.vault.getFiles().filter(item => !initialPaths.has(item.path));
-                };
-
-                plugin.settings.pasteHandling.mode = 'disabled';
-                const disabledEvent = makeClipboardEvent('disabled-paste.png');
-                application.workspace.trigger('editor-paste', disabledEvent, editor, leaf.view);
-                await new Promise(resolve => setTimeout(resolve, 300));
-                const disabled = {
-                    defaultPrevented: disabledEvent.defaultPrevented,
-                    textChanged: editor.getValue() !== originalText,
-                    createdFiles: application.vault.getFiles()
-                        .filter(item => !initialPaths.has(item.path)).length
-                };
-
-                plugin.settings.pasteHandling.mode = 'local';
-                plugin.settings.localProcessing.conversion.skipConversionPatterns = '*.png';
-                const lastLine = editor.lineCount() - 1;
-                editor.setCursor({ line: lastLine, ch: editor.getLine(lastLine).length });
-                const pasteEvent = makeClipboardEvent('runtime-paste.png');
-                application.workspace.trigger('editor-paste', pasteEvent, editor, leaf.view);
-                const afterPasteFiles = await waitForNewFiles(1);
-                const afterPasteText = editor.getValue();
-
-                const transfer = new DataTransfer();
-                transfer.items.add(makeImageFile('runtime-drop.png'));
-                const dropEvent = new DragEvent('drop', { bubbles: true, cancelable: true });
-                Object.defineProperty(dropEvent, 'dataTransfer', { value: transfer });
-                const originalPosAtMouse = editor.posAtMouse;
-                editor.posAtMouse = () => editor.getCursor();
-                try {
-                    application.workspace.trigger('editor-drop', dropEvent, editor, leaf.view);
-                    await waitForNewFiles(2);
-                } finally {
-                    editor.posAtMouse = originalPosAtMouse;
-                    plugin.settings.pasteHandling.mode = originalMode;
-                    plugin.settings.localProcessing.conversion.skipConversionPatterns = originalPatterns;
-                }
-
-                const created = application.vault.getFiles()
-                    .filter(item => !initialPaths.has(item.path));
-                const result = {
-                    disabled,
-                    paste: {
-                        defaultPrevented: pasteEvent.defaultPrevented,
-                        createdPaths: afterPasteFiles.map(item => item.path),
-                        linkInserted: afterPasteText !== originalText
-                    },
-                    drop: {
-                        defaultPrevented: dropEvent.defaultPrevented,
-                        createdPaths: created.map(item => item.path),
-                        noteLength: editor.getValue().length
-                    }
-                };
-                editor.setValue(originalText);
-                await leaf.view.save();
-                for (const createdFile of created) {
-                    await application.vault.delete(createdFile, true);
-                }
-                return result;
-            })()`);
+            pasteDispatch = await client.evaluate(`(${checkPasteDispatch.toString()})(${JSON.stringify(pluginId)})`);
             if (pasteDispatch.disabled.defaultPrevented
                 || pasteDispatch.disabled.textChanged
                 || pasteDispatch.disabled.createdFiles !== 0) {
@@ -918,11 +965,11 @@ async function main() {
             }
             if (!pasteDispatch.paste.defaultPrevented
                 || !pasteDispatch.paste.linkInserted
-                || pasteDispatch.paste.createdPaths.length < 1) {
+                || !pasteDispatch.paste.toggled || !pasteDispatch.paste.originals) {
                 failures.push(`local paste failed: ${JSON.stringify(pasteDispatch.paste)}`);
             }
             if (!pasteDispatch.drop.defaultPrevented
-                || pasteDispatch.drop.createdPaths.length < 2) {
+                || !pasteDispatch.drop.linkInserted || !pasteDispatch.drop.resized) {
                 failures.push(`local drop failed: ${JSON.stringify(pasteDispatch.drop)}`);
             }
 
@@ -1040,10 +1087,8 @@ async function main() {
             annotation = await client.evaluate(`(async () => {
                 const application = globalThis.app;
                 const plugin = application.plugins.plugins[${JSON.stringify(pluginId)}];
-                const leaf = application.workspace.activeLeaf;
-                const file = application.vault.getAbstractFileByPath(${JSON.stringify(notePath)});
-                if (!leaf || !file) throw new Error('Acceptance editor leaf was not found');
-                const annotationPath = 'assets/runtime-annotation.png';
+                const stem = 'ia-annotation-' + Date.now();
+                const annotationPath = 'assets/' + stem + '.png';
                 const sourceCanvas = document.createElement('canvas');
                 sourceCanvas.width = 96;
                 sourceCanvas.height = 64;
@@ -1060,198 +1105,187 @@ async function main() {
                 if (!application.vault.getAbstractFileByPath('assets')) {
                     await application.vault.createFolder('assets');
                 }
-                let annotationFile = application.vault.getAbstractFileByPath(annotationPath);
-                if (annotationFile) {
-                    await application.vault.modifyBinary(annotationFile, annotationData);
-                } else {
-                    annotationFile = await application.vault.createBinary(
-                        annotationPath,
-                        annotationData
-                    );
-                }
-                const annotationLink = '![[assets/runtime-annotation.png|Annotation fixture]]';
-                const noteText = await application.vault.read(file);
-                if (!noteText.includes(annotationLink)) {
-                    await application.vault.modify(file, noteText + '\\n\\n' + annotationLink + '\\n');
-                }
-                await leaf.setViewState({
-                    type: 'markdown',
-                    state: { file: file.path, mode: 'preview' },
-                    active: true
-                });
-                await new Promise(resolve => setTimeout(resolve, 700));
-                const image = [...leaf.view.containerEl.querySelectorAll('img')]
-                    .find(item => item.getAttribute('alt')?.includes('Annotation fixture'));
-                if (image && (!image.complete || image.naturalWidth === 0)) {
-                    await new Promise(resolve => {
-                        const timeout = setTimeout(resolve, 5000);
-                        image.addEventListener('load', () => {
-                            clearTimeout(timeout);
-                            resolve();
-                        }, { once: true });
-                        image.addEventListener('error', () => {
-                            clearTimeout(timeout);
-                            resolve();
-                        }, { once: true });
-                    });
-                }
-                const renderedMenu = plugin.contextMenu?.renderedImageMenu;
-                if (!image || !renderedMenu) {
-                    return { opened: false, reason: 'local image or rendered menu unavailable' };
-                }
-                const menuItems = [];
-                const hideCallbacks = [];
-                const menu = {
-                    addSections() { return this; },
-                    addSeparator() {
-                        menuItems.push({ separator: true });
-                        return this;
-                    },
-                    addItem(builder) {
-                        const entry = {
-                            title: '',
-                            icon: '',
-                            click: null,
-                            setTitle(value) {
-                                this.title = value;
-                                return this;
-                            },
-                            setIcon(value) {
-                                this.icon = value;
-                                return this;
-                            },
-                            setSection() {
-                                return this;
-                            },
-                            setSectionSubmenu() {
-                                return this;
-                            },
-                            setChecked() {
-                                return this;
-                            },
-                            setDisabled() {
-                                return this;
-                            },
-                            setWarning() {
-                                return this;
-                            },
-                            setSubmenu() {
-                                return menu;
-                            },
-                            setTooltip() {
-                                return this;
-                            },
-                            onClick(callback) {
-                                this.click = callback;
-                                return this;
-                            }
-                        };
-                        builder(entry);
-                        menuItems.push(entry);
-                        return this;
-                    },
-                    onHide(callback) {
-                        hideCallbacks.push(callback);
-                    },
-                    setSectionSubmenu() {
-                        return this;
-                    },
-                    hide() {
-                        for (const callback of hideCallbacks.splice(0)) callback();
-                    }
-                };
-                // Drive the same plugin callback as file-menu without passing
-                // this instrumented submenu to unrelated core file actions.
-                const contextEvent = { target: image, defaultPrevented: true };
-                renderedMenu.handleContextMenuEvent(contextEvent);
-                renderedMenu.consumeFileMenu(menu, annotationFile, leaf);
-                const annotationItem = menuItems.find(item =>
-                    !item.separator && item.icon === 'pencil'
-                );
-                if (!annotationItem?.click) {
-                    return {
-                        opened: false,
-                        reason: 'official image menu did not expose annotation',
-                        contextMenuDefaultPrevented: contextEvent.defaultPrevented,
-                        menuItems: menuItems
-                            .filter(item => !item.separator)
-                            .map(item => ({ title: item.title, icon: item.icon }))
-                    };
-                }
-                await annotationItem.click();
-                const deadline = Date.now() + 10000;
-                let modal = null;
-                while (Date.now() < deadline) {
-                    modal = document.querySelector('.image-converter-annotation-tool-image-annotation-modal');
-                    const canvas = modal?.querySelector('canvas.lower-canvas');
-                    if (canvas
-                        && canvas.width > 0
-                        && canvas.height > 0
-                        && modal.querySelector('.canvas-container')) break;
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                }
-                if (!modal) return { opened: false, reason: 'annotation modal did not open' };
-                const canvases = [...modal.querySelectorAll('canvas')];
-                const drawableCanvas = canvases.find(canvas =>
-                    canvas.classList.contains('lower-canvas')
-                ) ?? canvases[0];
-                let nonTransparentPixels = null;
+                const annotationFile = await application.vault.createBinary(annotationPath, annotationData);
+                const annotationLink = '![[' + annotationPath + '|Annotation fixture]]';
+                const leaf = application.workspace.getLeaf('tab');
+                let file;
                 try {
-                    if (drawableCanvas) {
-                        const context = drawableCanvas.getContext('2d');
-                        const pixels = context?.getImageData(
-                            0,
-                            0,
-                            drawableCanvas.width,
-                            drawableCanvas.height
-                        ).data;
-                        if (pixels) {
-                            nonTransparentPixels = 0;
-                            for (let index = 3; index < pixels.length; index += 4) {
-                                if (pixels[index] !== 0) nonTransparentPixels++;
+                    // Open a saved note in the editor first. Writing to the backing file
+                    // of an existing Reading view can leave its hidden source stale.
+                    file = await application.vault.create(stem + '.md', annotationLink);
+                    await leaf.openFile(file, { state: { mode: 'source', source: false }, active: true });
+                    await leaf.setViewState({
+                        type: 'markdown',
+                        state: { file: file.path, mode: 'preview' },
+                        active: true
+                    });
+                    await new Promise(resolve => setTimeout(resolve, 700));
+                    const image = [...leaf.view.containerEl.querySelectorAll('img')]
+                        .find(item => item.getAttribute('alt')?.includes('Annotation fixture'));
+                    if (image && (!image.complete || image.naturalWidth === 0)) {
+                        await new Promise(resolve => {
+                            const timeout = setTimeout(resolve, 5000);
+                            image.addEventListener('load', () => {
+                                clearTimeout(timeout);
+                                resolve();
+                            }, { once: true });
+                            image.addEventListener('error', () => {
+                                clearTimeout(timeout);
+                                resolve();
+                            }, { once: true });
+                        });
+                    }
+                    const renderedMenu = plugin.contextMenu?.renderedImageMenu;
+                    if (!image || !renderedMenu) {
+                        return { opened: false, reason: 'local image or rendered menu unavailable' };
+                    }
+                    const menuItems = [];
+                    const hideCallbacks = [];
+                    const menu = {
+                        addSections() { return this; },
+                        addSeparator() {
+                            menuItems.push({ separator: true });
+                            return this;
+                        },
+                        addItem(builder) {
+                            const entry = {
+                                title: '',
+                                icon: '',
+                                click: null,
+                                setTitle(value) {
+                                    this.title = value;
+                                    return this;
+                                },
+                                setIcon(value) {
+                                    this.icon = value;
+                                    return this;
+                                },
+                                setSection() {
+                                    return this;
+                                },
+                                setSectionSubmenu() {
+                                    return this;
+                                },
+                                setChecked() {
+                                    return this;
+                                },
+                                setDisabled() {
+                                    return this;
+                                },
+                                setWarning() {
+                                    return this;
+                                },
+                                setSubmenu() {
+                                    return menu;
+                                },
+                                setTooltip() {
+                                    return this;
+                                },
+                                onClick(callback) {
+                                    this.click = callback;
+                                    return this;
+                                }
+                            };
+                            builder(entry);
+                            menuItems.push(entry);
+                            return this;
+                        },
+                        onHide(callback) {
+                            hideCallbacks.push(callback);
+                        },
+                        setSectionSubmenu() {
+                            return this;
+                        },
+                        hide() {
+                            for (const callback of hideCallbacks.splice(0)) callback();
+                        }
+                    };
+                    // Drive the same plugin callback as file-menu without passing
+                    // this instrumented submenu to unrelated core file actions.
+                    const contextEvent = { target: image, defaultPrevented: true };
+                    renderedMenu.handleContextMenuEvent(contextEvent);
+                    renderedMenu.consumeFileMenu(menu, annotationFile, leaf);
+                    const annotationItem = menuItems.find(item =>
+                        !item.separator && item.icon === 'pencil'
+                    );
+                    if (!annotationItem?.click) {
+                        return {
+                            opened: false,
+                            reason: 'official image menu did not expose annotation',
+                            contextMenuDefaultPrevented: contextEvent.defaultPrevented,
+                            menuItems: menuItems
+                                .filter(item => !item.separator)
+                                .map(item => ({ title: item.title, icon: item.icon }))
+                        };
+                    }
+                    await annotationItem.click();
+                    const deadline = Date.now() + 10000;
+                    let modal = null;
+                    while (Date.now() < deadline) {
+                        modal = document.querySelector('.image-converter-annotation-tool-image-annotation-modal');
+                        const canvas = modal?.querySelector('canvas.lower-canvas');
+                        if (canvas
+                            && canvas.width > 0
+                            && canvas.height > 0
+                            && modal.querySelector('.canvas-container')) break;
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                    }
+                    if (!modal) return { opened: false, reason: 'annotation modal did not open' };
+                    const canvases = [...modal.querySelectorAll('canvas')];
+                    const drawableCanvas = canvases.find(canvas =>
+                        canvas.classList.contains('lower-canvas')
+                    ) ?? canvases[0];
+                    let nonTransparentPixels = null;
+                    try {
+                        if (drawableCanvas) {
+                            const context = drawableCanvas.getContext('2d');
+                            const pixels = context?.getImageData(
+                                0,
+                                0,
+                                drawableCanvas.width,
+                                drawableCanvas.height
+                            ).data;
+                            if (pixels) {
+                                nonTransparentPixels = 0;
+                                for (let index = 3; index < pixels.length; index += 4) {
+                                    if (pixels[index] !== 0) nonTransparentPixels++;
+                                }
                             }
                         }
+                    } catch {
+                        nonTransparentPixels = null;
                     }
-                } catch {
-                    nonTransparentPixels = null;
-                }
-                const result = {
-                    opened: true,
-                    contextMenuDefaultPrevented: contextEvent.defaultPrevented,
-                    menuItemCount: menuItems.filter(item => !item.separator).length,
-                    canvasCount: canvases.length,
-                    canvasWidth: drawableCanvas?.width ?? 0,
-                    canvasHeight: drawableCanvas?.height ?? 0,
-                    nonTransparentPixels,
-                    toolbarCount: modal.querySelectorAll(
-                        '.image-converter-annotation-tool-annotation-toolbar button'
-                    ).length,
-                    fabricContainers: modal.querySelectorAll('.canvas-container').length,
-                    sourceNaturalWidth: image.naturalWidth,
-                    sourceNaturalHeight: image.naturalHeight
-                };
-                const rootModal = modal.closest('.modal');
-                rootModal?.querySelector('.modal-close-button, .modal-header-button:has(.lucide-x)')?.dispatchEvent(
-                    new MouseEvent('click', { bubbles: true })
-                );
-                await new Promise(resolve => setTimeout(resolve, 300));
-                result.closed = !document.body.contains(modal);
-                result.remainingAnnotationModals = document.querySelectorAll(
-                    '.image-converter-annotation-tool-image-annotation-modal'
-                ).length;
-                menu.hide();
-                const finalNoteText = await application.vault.read(file);
-                if (finalNoteText.includes(annotationLink)) {
-                    await application.vault.modify(
-                        file,
-                        finalNoteText.replace('\\n\\n' + annotationLink + '\\n', '\\n')
+                    const result = {
+                        opened: true,
+                        contextMenuDefaultPrevented: contextEvent.defaultPrevented,
+                        menuItemCount: menuItems.filter(item => !item.separator).length,
+                        canvasCount: canvases.length,
+                        canvasWidth: drawableCanvas?.width ?? 0,
+                        canvasHeight: drawableCanvas?.height ?? 0,
+                        nonTransparentPixels,
+                        toolbarCount: modal.querySelectorAll(
+                            '.image-converter-annotation-tool-annotation-toolbar button'
+                        ).length,
+                        fabricContainers: modal.querySelectorAll('.canvas-container').length,
+                        sourceNaturalWidth: image.naturalWidth,
+                        sourceNaturalHeight: image.naturalHeight
+                    };
+                    const rootModal = modal.closest('.modal');
+                    rootModal?.querySelector('.modal-close-button, .modal-header-button:has(.lucide-x)')?.dispatchEvent(
+                        new MouseEvent('click', { bubbles: true })
                     );
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    result.closed = !document.body.contains(modal);
+                    result.remainingAnnotationModals = document.querySelectorAll(
+                        '.image-converter-annotation-tool-image-annotation-modal'
+                    ).length;
+                    menu.hide();
+                    return result;
+                } finally {
+                    leaf.detach();
+                    if (file) await application.vault.delete(file, true);
+                    await application.vault.delete(annotationFile, true);
                 }
-                const finalAnnotation = application.vault.getAbstractFileByPath(annotationPath);
-                if (finalAnnotation) {
-                    await application.vault.delete(finalAnnotation, true);
-                }
-                return result;
             })()`);
             if (!annotation.opened
                 || annotation.menuItemCount < 1
@@ -1273,6 +1307,8 @@ async function main() {
             await new Promise(resolve => setTimeout(resolve, 300));
             const result = {
                 unloaded: !application.plugins.plugins[${JSON.stringify(pluginId)}],
+                unloadedName: application.plugins.manifests[${JSON.stringify(pluginId)}]?.name,
+                unloadedDescription: application.plugins.manifests[${JSON.stringify(pluginId)}]?.description,
                 captionNodes: document.querySelectorAll('[data-image-assistant-caption-node]').length,
                 captionStyles: document.querySelectorAll('#image-caption-styles').length,
                 bodyEnabled: [...document.querySelectorAll('body')]
@@ -1281,6 +1317,8 @@ async function main() {
             await application.plugins.enablePlugin(${JSON.stringify(pluginId)});
             await new Promise(resolve => setTimeout(resolve, 500));
             result.reloaded = !!application.plugins.plugins[${JSON.stringify(pluginId)}];
+            result.reloadedName = application.plugins.manifests[${JSON.stringify(pluginId)}]?.name;
+            result.reloadedDescription = application.plugins.manifests[${JSON.stringify(pluginId)}]?.description;
             return result;
         })()`) : { skipped: true };
         if (checkLifecycle) {
@@ -1288,6 +1326,12 @@ async function main() {
                 failures.push(`plugin unload left runtime state: ${JSON.stringify(lifecycle)}`);
             }
             if (!lifecycle.reloaded) failures.push('plugin did not reload after lifecycle smoke');
+            if (lifecycle.unloadedName !== releaseManifest.name
+                || lifecycle.unloadedDescription !== releaseManifest.description
+                || lifecycle.reloadedName !== expectedName
+                || lifecycle.reloadedDescription !== expectedDescription) {
+                failures.push(`plugin metadata did not follow the lifecycle: ${JSON.stringify(lifecycle)}`);
+            }
         }
 
         const runtimeDiagnostics = client.events

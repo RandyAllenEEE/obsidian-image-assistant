@@ -1,5 +1,7 @@
 // English
 export default {
+    "PLUGIN_NAME": "Image Assistant",
+    "PLUGIN_DESCRIPTION": "Process images and create editable Draw.io or Excalidraw drawings in Obsidian.",
     "LOADING_OCR_LATEX": "Loading latex...", // New key
     "LOADING_OCR_MARKDOWN": "Loading markdown...", // New key
     "LOADING_UPLOAD": "Uploading", // New key

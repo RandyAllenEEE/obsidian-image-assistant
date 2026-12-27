@@ -1,5 +1,7 @@
 // Simplified Chinese
 export default {
+    "PLUGIN_NAME": "图像助手",
+    "PLUGIN_DESCRIPTION": "处理图片，并在 Obsidian 中创建可编辑的 Draw.io 或 Excalidraw 绘图。",
     "LOADING_OCR_LATEX": "正在加载 LaTeX...", // New key
     "LOADING_OCR_MARKDOWN": "正在加载 Markdown...", // New key
     "LOADING_UPLOAD": "正在上传", // New key
@@ -44,8 +46,8 @@ export default {
     "SETTING_EXCALIDRAW_CAPABILITIES_DESC": "创建：{0} · 识别：{1} · 模板：{2} · SVG 预览：{3}",
     "SETTING_EXCALIDRAW_CAPABILITY_YES": "可用",
     "SETTING_EXCALIDRAW_CAPABILITY_NO": "不可用",
-    "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION": "使用 Image Assistant 管理文件",
-    "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION_DESC": "开启后，新绘图使用 Image Assistant 的本地文件名模板、目标目录和冲突策略。关闭后，由 Excalidraw 插件选择其默认文件名、目录和唯一路径；Image Assistant 只验证并接受其返回路径，不再重新移动。",
+    "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION": "使用图像助手管理文件",
+    "SETTING_EXCALIDRAW_MANAGE_FILE_LOCATION_DESC": "开启后，新绘图使用图像助手的本地文件名模板、目标目录和冲突策略。关闭后，由 Excalidraw 插件选择其默认文件名、目录和唯一路径。图像助手只验证并接受其返回路径，不再重新移动。",
     "SETTING_EXCALIDRAW_EMBED_MODE": "新绘图嵌入方式",
     "SETTING_EXCALIDRAW_EMBED_MODE_DESC": "源文件由 Excalidraw 实时渲染；SVG 预览会为新文件启用 Excalidraw 原生的逐文件 SVG 自动导出，首次真实保存后显示画布内容。",
     "SETTING_EXCALIDRAW_EMBED_SOURCE": "源文件（.excalidraw.md）",
@@ -100,7 +102,7 @@ export default {
     "NOTICE_EXCALIDRAW_API_OUTDATED": "请更新 Excalidraw，以获得安全静默创建能力。",
     "NOTICE_EXCALIDRAW_PREVIEW_FALLBACK": "无法准备 Excalidraw SVG 自动导出预览，已改为嵌入源文件。",
     "NOTICE_EXCALIDRAW_AUTOEXPORT_SETUP_FAILED": "无法为该文件启用 Excalidraw SVG 自动导出；编辑器仍会正常打开，但现有预览可能不会更新。",
-    "NOTICE_EXCALIDRAW_RELOCATE_FAILED": "Excalidraw 已创建文件，但无法移动到 Image Assistant 规划的位置；将继续使用实际路径：{0}",
+    "NOTICE_EXCALIDRAW_RELOCATE_FAILED": "Excalidraw 已创建文件，但无法移动到图像助手规划的位置，将继续使用实际路径：{0}",
     "NOTICE_EXCALIDRAW_SOURCE_UNRESOLVED": "无法将 Excalidraw 预览可靠映射到唯一源绘图。",
     "NOTICE_EXCALIDRAW_OVERWRITE_REFUSED": "{0} 不是已验证的 Excalidraw 源文件，不能覆盖。",
     "NOTICE_EXCALIDRAW_OVERWRITE_OPEN": "覆盖前请先关闭 {0}。",
@@ -148,14 +150,14 @@ export default {
     "DRAWING_STATUS_CONFLICT": "检测到外部更改",
     "DRAWING_STATUS_SAVE_FAILED": "保存失败",
     "NOTICE_DRAWIO_SAVE_FAILED": "无法保存绘图：{0}",
-    "DRAWING_CONFLICT_MESSAGE": "此绘图已在 Image Assistant 外部发生更改。",
+    "DRAWING_CONFLICT_MESSAGE": "此绘图已在图像助手外部发生更改。",
     "DRAWING_CONFLICT_RELOAD": "重新加载外部版本",
     "DRAWING_CONFLICT_COPY": "另存副本",
     "DRAWING_CONFLICT_OVERWRITE": "覆盖",
     "DRAWING_STATUS_RELOADED": "已重新加载外部版本",
     "NOTICE_DRAWIO_SAVED_COPY": "绘图已另存为 {0}",
     "DRAWING_OVERWRITE_TITLE": "覆盖外部更改？",
-    "DRAWING_OVERWRITE_DESC": "{0} 已在 Image Assistant 外部发生更改，继续将替换该版本。",
+    "DRAWING_OVERWRITE_DESC": "{0} 已在图像助手外部发生更改，继续将替换该版本。",
     "NOTICE_DRAWIO_RECOVERED": "未保存的绘图已恢复至 {0}",
     "NOTICE_DRAWIO_RECOVERY_FAILED": "无法保留未保存的绘图：{0}",
     "ERROR_DRAWIO_SNAPSHOT_CHANGED": "导出期间绘图发生了变化，请重试保存。",
@@ -944,7 +946,7 @@ export default {
 
     // Batch Operations
     "MENU_BATCH_PROCESS_NOTE": "批量处理笔记内所有图片",
-    "MENU_BATCH_PROCESS_IMAGES": "Image Assistant 批量处理…",
+    "MENU_BATCH_PROCESS_IMAGES": "图像助手批量处理…",
     "BATCH_INVALID_SCOPE_TARGET": "无效的批处理范围目标：{0}",
     "DIALOG_BATCH_OP_TITLE": "选择批量操作类型",
     "DIALOG_BATCH_OP_DESC": "请选择要执行的操作：",
@@ -1013,8 +1015,8 @@ export default {
     "MSG_BATCH_INVALID_TARGET": "所选批处理目标已不可用。",
     "MSG_OPEN_MARKDOWN_NOTE": "请先打开 Markdown 笔记，再配置该笔记的粘贴模式。",
     "MSG_ONLY_CLOUD_MODE": "此命令仅在图床上传方式下可用。请在设置中切换到图床上传。",
-    "MSG_RELOADING_PLUGIN": "正在重载图片助手插件...",
-    "MSG_PLUGIN_RELOADED": "图片助手插件已重载！",
+    "MSG_RELOADING_PLUGIN": "正在重载图像助手…",
+    "MSG_PLUGIN_RELOADED": "图像助手已重载。",
     "MSG_RELOAD_FAILED": "重载插件失败，请查看控制台详情。",
     "MSG_RELOAD_FAILED_API": "重载插件失败：插件 API 不可用。",
 
@@ -1107,7 +1109,7 @@ export default {
     "MSG_REPLACE_FAILED": "替换链接失败: {0}",
     "MSG_UNKNOWN_ERROR": "未知错误",
     "MSG_SETTINGS_SAVE_FAILED": "保存设置失败：{0}",
-    "MSG_SETTINGS_LOAD_FAILED": "无法读取 Image Assistant 设置，本次会话已使用安全默认值。",
+    "MSG_SETTINGS_LOAD_FAILED": "无法读取图像助手设置，本次会话已使用安全默认值。",
     "MSG_UPLOAD_HISTORY_UNAVAILABLE": "上传历史当前不可用。本地功能仍可使用，但无法验证云端图片的删除所有权。",
     "MSG_PROCESSING_FAILED": "处理失败",
     "MSG_DOWNLOAD_REPLACE_COMPLETE": "已成功下载并替换 {0}/{1} 张图片",
@@ -1385,7 +1387,7 @@ export default {
     "BATCH_DOWNLOAD_LOCAL_FILE_MISSING": "{0}：无法在 {1} 找到下载文件",
     "BATCH_DOWNLOAD_REPLACE_INCOMPLETE": "{0}：已更新 {1}/{2} 个引用",
     "BATCH_DELETE_BLOCKED_DISCOVERY": "{0}：任务发现不完整，已阻止删除",
-    "BATCH_DELETE_NOT_OWNED": "{0}：远端对象不属于 Image Assistant 上传历史",
+    "BATCH_DELETE_NOT_OWNED": "{0}：远端对象不属于图像助手的上传历史",
     "BATCH_DELETE_SCAN_INCOMPLETE": "{0}：引用扫描不完整",
     "BATCH_DELETE_OUT_OF_SCOPE": "{0}：仍有 {1} 个范围外引用",
     "BATCH_DELETE_ZERO_CANCELLED": "{0}：已取消删除零引用云端对象",

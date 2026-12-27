@@ -30,6 +30,37 @@ describe("crop geometry", () => {
             expect((d*u+e*v+f)/(g*u+h*v+1)).toBeCloseTo(points[i].y);
         });
     });
+    it("preserves visible colors next to transparent pixels in a downsampled preview", () => {
+        const plan = projection(corners, 100, 60, null)!;
+        const data = new Uint8ClampedArray(100 * 60 * 4);
+        data.set([10, 100, 255, 255, 255, 0, 0, 0]);
+        data.set([10, 100, 255, 255, 255, 0, 0, 0], 100 * 4);
+        const output = new Uint8ClampedArray(50 * 30 * 4);
+        warp({ width: 100, height: 60, data } as ImageData,
+            { width: 50, height: 30, data: output } as ImageData, plan);
+        expect([...output.slice(0, 4)]).toEqual([10, 100, 255, 128]);
+        expect([...output.slice(4, 8)]).toEqual([0, 0, 0, 0]);
+    });
+
+    it.each([0, -2, NaN, Infinity])("rejects an invalid target ratio %s", ratio => {
+        expect(projection(corners, 100, 60, ratio)).toBeNull();
+    });
+
+    it("keeps a preselected crop inside the projected photo across skew and ratio changes", () => {
+        for (const ratio of [null, 1, 16 / 9, 3 / 4]) {
+            for (let offset = -12; offset <= 12; offset += 2) {
+                const points = corners.map((point, i) => i < 2 ? { ...point, x: point.x + offset } : point);
+                const plan = projection(points, 100, 60, ratio)!;
+                const { left, top, width, height } = plan.selection;
+                expect(left).toBeGreaterThanOrEqual(0);
+                expect(top).toBeGreaterThanOrEqual(0);
+                expect(left + width).toBeLessThanOrEqual(plan.width);
+                expect(top + height).toBeLessThanOrEqual(plan.height);
+                if (ratio !== null) expect(Math.abs(width - height * ratio)).toBeLessThanOrEqual(1);
+            }
+        }
+    });
+
     it("rejects crossing, tiny, flat and unbounded projections", () => {
         expect(projection([corners[0],corners[2],corners[1],corners[3]],100,60,null)).toBeNull();
         expect(projection(corners.map(p => ({x:p.x,y:p.y/100})),100,60,null)).toBeNull();
