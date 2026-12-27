@@ -41,6 +41,7 @@ export async function processNextAiFiles(files: readonly File[]): Promise<Drawin
 }
 
 export async function processNextAiFile(file: File): Promise<DrawingAiAttachment> {
+    if (file.size === 0) throw new Error("Empty attachments are not supported.");
     if (isImage(file)) {
         if (file.size > NEXT_AI_MAX_IMAGE_BYTES) {
             throw new Error(`${file.name} exceeds the 2 MB image limit.`);

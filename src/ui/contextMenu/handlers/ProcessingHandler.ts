@@ -71,7 +71,7 @@ export class ProcessingHandler {
             return;
         }
 
-        new Crop(this.app, file, this.plugin, capability).open();
+        new Crop(this.app, file, this.plugin, capability, context.viewContext).open();
     }
 
     /**
@@ -98,7 +98,7 @@ export class ProcessingHandler {
                 return;
             }
 
-            new ImageAnnotationModal(this.app, this.plugin, file, capability).open();
+            new ImageAnnotationModal(this.app, this.plugin, file, capability, context.viewContext).open();
         } catch (error) {
             console.error('Image location error:', error);
             new Notice(t("MSG_RESOLVE_PATH_FAIL"));

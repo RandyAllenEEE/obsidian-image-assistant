@@ -41,6 +41,37 @@ describe('FolderAndFilenameManagement destination resolution', () => {
     active = fakeTFile({ path: 'Notes/Topic/Active.md', name: 'Active.md', basename: 'Active', parent: { path: 'Notes/Topic', name: 'Topic', parent: { path: 'Notes', name: 'Notes', parent: { path: '/', name: '/', parent: null, children: [] } as any, children: [] } as any, children: [] } as any });
   });
 
+  it("keeps conflict decisions separate from native attachment path selection", async () => {
+    const { app, ffm } = makeDeps();
+    let calls = 0;
+    app.fileManager.getAvailablePathForAttachment = async (filename: string, source: string) => {
+      calls++;
+      expect([filename, source]).toEqual(["img.png", "Notes/Topic/Active.md"]);
+      return "native/folder/img 7.png";
+    };
+    const file = new File(["test"], "img.png", {type: "image/png"});
+    const conversion = { ...DEFAULT_SETTINGS.localProcessing.conversion, outputFormat: "NONE" as const };
+    const filename = { ...DEFAULT_SETTINGS.localProcessing.filename, customTemplate: "{imagename}" };
+    const batch = {};
+    const [result] = await Promise.all([file,file].map(input =>
+      ffm.determineDestination(input, active, conversion, filename, {type:"DEFAULT"}, batch)));
+    expect(calls).toBe(1);
+    expect(result).toMatchObject({destinationPath:"native/folder", newFilename:"img.png"});
+  });
+
+  it("uses the same root-relative folders in previews and actual destinations", async () => {
+    const { ffm, vp } = makeDeps();
+    const file = new File(["test"], "img.png", {type:"image/png"});
+    const conversion = { ...DEFAULT_SETTINGS.localProcessing.conversion, outputFormat: "NONE" as const };
+    const filename = { ...DEFAULT_SETTINGS.localProcessing.filename, customTemplate: "{folder:2}-{imagename}" };
+    const customTemplate = "{directory:2}/附件";
+    const dest = await ffm.determineDestination(file, active, conversion, filename, { type: "CUSTOM",customTemplate });
+    expect(dest.destinationPath).toBe(vp.previewFolders(customTemplate,active.path,true));
+    expect(dest.newFilename).toBe("Topic-img.png");
+    await expect(ffm.determineDestination(file,active,conversion,{...filename,customTemplate},{type:"ROOT"}))
+      .rejects.toThrow(/directory/);
+  });
+
   it('3.1 DEFAULT uses attachmentFolderPath; resolves relative ./ under active note parent', async () => {
     const { ffm } = makeDeps({ attachmentFolderPath: './assets' });
 const file = new File([new Uint8Array([1])], 'img.png', { type: 'image/png' });

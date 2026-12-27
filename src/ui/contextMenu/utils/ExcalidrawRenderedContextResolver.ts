@@ -78,8 +78,14 @@ export class ExcalidrawRenderedContextResolver {
         owner: ImageViewOwnerContext
     ): ImageViewContext | null {
         const index = this.viewResolver.prepareEditor(owner.editor);
-        const candidates = index.descriptors.filter(descriptor =>
-            this.descriptorTargetsFile(descriptor, owner, file));
+        const fragment = render.fileSource.indexOf("#");
+        const scope = fragment < 0 ? "" : render.fileSource.slice(fragment).split("|")[0];
+        const candidates = index.descriptors.filter(descriptor => {
+            if (!this.descriptorTargetsFile(descriptor, owner, file)) return false;
+            if (!scope) return true;
+            const path = descriptor.pipeData?.path ?? descriptor.path;
+            return path.slice(path.indexOf("#")) === scope;
+        });
         if (candidates.length === 0) return null;
 
         const offset = readEditorOffset(owner, render.element);
@@ -111,7 +117,7 @@ export class ExcalidrawRenderedContextResolver {
         file: TFile
     ): boolean {
         const resolved = this.app.metadataCache.getFirstLinkpathDest(
-            descriptor.path,
+            descriptor.path.split("#", 1)[0],
             owner.file.path
         );
         return resolved instanceof TFile && resolved.path === file.path;

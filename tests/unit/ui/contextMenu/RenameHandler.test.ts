@@ -129,6 +129,16 @@ describe("RenameHandler", () => {
         };
     }
 
+    it("preserves a table cell's column count when rewriting the alias and dimensions", async () => {
+        const fixture = makeFixture("![[assets/pic.png\\|old\\|right\\|140]]");
+        fixture.context.viewContext.match.descriptor = { tableCell: { column: 1 } };
+        await fixture.handler.applyProperties(fixture.context, {
+            fileName: "pic", directory: "assets", caption: "New caption", width: 240,
+            height: null, alignment: "center"
+        });
+        expect(fixture.getLine()).toBe("![[assets/pic.png\\|New caption\\|center\\|240]]");
+    });
+
     it("writes caption, one-sided dimensions and alignment through the exact link", async () => {
         const fixture = makeFixture();
         const result = await fixture.handler.applyProperties(

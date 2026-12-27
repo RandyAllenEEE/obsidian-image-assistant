@@ -107,6 +107,30 @@ function createFixture(overrides: { determineDestination?: () => Promise<{ desti
 }
 
 describe("PasteHandler data safety", () => {
+    it.each(["increment", "skip", "reuse", "overwrite"])("preserves one batch without changing %s", async policy => {
+        const { handler, source, editor, plugin, createUniqueBinary, context } = createFixture();
+        plugin.consumeOriginalBatch = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+        plugin.settings.localProcessing.filename.conflictResolution = policy;
+        plugin.settings.localProcessing.conversion.resizeMode = "Width";
+        plugin.folderAndFilenameManagement.determineDestination = vi.fn(async (_file, _note, conversion) => ({
+            destinationPath: "assets", newFilename: conversion.outputFormat === "NONE" ? "photo.png" : "photo.webp"
+        }));
+        const original = await source.arrayBuffer();
+        plugin.imageProcessor.processImageDetailed = vi.fn(async () => ({
+            data: original, mimeType: "image/png", extension: "png", outcome: "unchanged"
+        }));
+        await handler.processFiles([], editor as any, context as any);
+        expect(plugin.consumeOriginalBatch).not.toHaveBeenCalled();
+        await handler.processFiles([source, source], editor as any, context as any);
+        expect(plugin.imageProcessor.processImageDetailed).not.toHaveBeenCalled();
+        expect(createUniqueBinary).toHaveBeenCalledTimes(2);
+        expect(createUniqueBinary).toHaveBeenCalledWith("assets", "photo.png", original, policy);
+        expect(plugin.consumeOriginalBatch).toHaveBeenCalledOnce();
+        await handler.processFiles([source], editor as any, context as any);
+        expect(plugin.imageProcessor.processImageDetailed).toHaveBeenCalledOnce();
+        expect(plugin.settings.localProcessing.conversion).toMatchObject({ outputFormat: "WEBP", resizeMode: "Width" });
+    });
+
     it("restores the source extension when compression savings are insufficient", async () => {
         const { handler, editor, source, createUniqueBinary, context } = createFixture();
 

@@ -1,15 +1,15 @@
 import {
+    getContextualReferenceLinks,
     isMarkdownSourceContextIncluded,
     MarkdownSourceContextIndex,
     type MarkdownSourceContext
 } from "../MarkdownSourceContext";
 import {
-    getAllReferenceLinks,
     type ReferenceLink
 } from "../RegexPatterns";
 import { canonicalizeHttpUrl } from "../HttpUrlIdentity";
 
-export const REFERENCE_INDEX_VERSION = 3;
+export const REFERENCE_INDEX_VERSION = 4;
 
 export interface ReferenceIndexStoredLink {
     readonly path: string;
@@ -36,8 +36,8 @@ export interface ReferenceIndexDocumentDTO {
     readonly unparsedUrls: readonly ReferenceIndexStoredUnparsedUrl[];
 }
 
-export interface PersistedReferenceIndexV3 {
-    readonly version: 3;
+export interface PersistedReferenceIndex {
+    readonly version: typeof REFERENCE_INDEX_VERSION;
     readonly documents: readonly ReferenceIndexDocumentDTO[];
 }
 
@@ -70,11 +70,11 @@ export function parseReferenceIndexDocument(
         : parseCanvasDocument(metadata, content);
 }
 
-export function parsePersistedReferenceIndexV3(
+export function parsePersistedReferenceIndex(
     value: unknown
-): PersistedReferenceIndexV3 | null {
+): PersistedReferenceIndex | null {
     if (!value || typeof value !== "object") return null;
-    const candidate = value as Partial<PersistedReferenceIndexV3>;
+    const candidate = value as Partial<PersistedReferenceIndex>;
     if (candidate.version !== REFERENCE_INDEX_VERSION
         || !Array.isArray(candidate.documents)
         || !candidate.documents.every(isReferenceIndexDocumentDTO)) {
@@ -178,26 +178,17 @@ function getContextualLinks(
     content: string,
     contextIndex: MarkdownSourceContextIndex
 ): Array<ReferenceLink & { context: MarkdownSourceContext }> {
-    return getAllReferenceLinks(content)
-        .map(link => ({
-            ...link,
-            context: contextIndex.contextAt(link.index, link.index + link.source.length)
-        }))
-        .filter(link => isMarkdownSourceContextIncluded(
-            link.context,
-            SAFETY_CONTEXT_OPTIONS
-        ));
+    return getContextualReferenceLinks(content, SAFETY_CONTEXT_OPTIONS, contextIndex);
 }
 
 function toStoredLinks(
     links: readonly (ReferenceLink & { context: MarkdownSourceContext })[],
     content: string
 ): ReferenceIndexStoredLink[] {
-    const sorted = [...links].sort((left, right) => left.index - right.index);
     const stored: ReferenceIndexStoredLink[] = [];
     let cursor = 0;
     let line = 0;
-    for (const link of sorted) {
+    for (const link of links) {
         const target = Math.max(cursor, Math.min(link.index, content.length));
         while (cursor < target) {
             if (content.charCodeAt(cursor) === 10) line++;

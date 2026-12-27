@@ -1,3 +1,4 @@
+import { t } from "../lang/helpers";
 // VariableProcessor.ts
 import { App, TFile } from "obsidian";
 import { ImageAssistantSettings } from "../settings/types";
@@ -566,6 +567,16 @@ export class VariableProcessor {
             example: "ParentOfProject"
         },
         {
+            name: "{directory:2}",
+            description: t("FOLDER_DIRECTORY_EXAMPLE"),
+            example: "Projects/Research"
+        },
+        {
+            name: "{folder:2}",
+            description: t("FOLDER_NAME_EXAMPLE"),
+            example: "Research"
+        },
+        {
             name: "{notefolder}",
             description: "The name of the immediate parent folder of the note.",
             example: "Project",
@@ -770,6 +781,17 @@ export class VariableProcessor {
         return this.createSession(context).evaluate(template);
     }
 
+    /** Preview only directory tokens. Counters and random values never advance in settings. */
+    previewFolders(template: string, notePath: string, allowPath: boolean): string {
+        let value = template;
+        for (const token of [...this.templateEngine.parse(template)].reverse()) {
+            if (!allowPath && /^directory:/i.test(token.body)) throw tokenError(token, t("FOLDER_PATH_ONLY"));
+            const folder = projectFolder(token, notePath);
+            if (folder !== null) value = value.slice(0, token.start) + folder + value.slice(token.end);
+        }
+        return allowPath ? value.replace(/\/{2,}/g, "/").replace(/^\/+|\/+$/g, "") || "/" : value;
+    }
+
     createSession(context: NamingOperationContext): NamingEvaluationSession {
         return new NamingEvaluationSession(this, context);
     }
@@ -806,6 +828,8 @@ export class VariableProcessor {
         state: NamingSessionState,
         options: NamingEvaluationOptions
     ): Promise<string | null> {
+        const project = projectFolder(token, state.context.activeFile.path);
+        if (project !== null) return Promise.resolve(project);
         const counter = /^counter:(0+)$/i.exec(token.body);
         const counterLike = /^counter:/i.test(token.body);
         if (counterLike && !counter) {
@@ -1161,6 +1185,7 @@ export class VariableProcessor {
         const errors: string[] = [];
         try {
             for (const token of this.templateEngine.parse(template)) {
+                if (projectFolder(token, activeFile.path) !== null) continue;
                 const tokenErrorMessage = validateTemplateTokenBody(token.body);
                 if (tokenErrorMessage) {
                     errors.push(`${token.source}: ${tokenErrorMessage}`);
@@ -1226,7 +1251,7 @@ export class VariableProcessor {
         for (const variable of variables) {
             if (variable.name.startsWith("{date") || ["{YYYY}", "{MM}", "{DD}", "{HH}", "{mm}", "{ss}", "{weekday}", "{month}", "{calendar}", "{today}", "{YYYY-MM-DD}", "{tomorrow}", "{yesterday}", "{startofweek}", "{endofweek}", "{startofmonth}", "{endofmonth}", "{nextweek}", "{lastweek}", "{nextmonth}", "{lastmonth}", "{daysinmonth}", "{weekofyear}", "{quarterofyear}", "{week}", "{w}", "{quarter}", "{Q}", "{dayofyear}", "{DDD}", "{monthname}", "{MMMM}", "{dayname}", "{dddd}", "{dateordinal}", "{Do}", "{relativetime}", "{currentdate}", "{yyyy}", "{time}", "{timestamp}"].includes(variable.name)) {
                 categorized["Date & Time"].push(variable);
-            } else if (["{vaultname}", "{vaultpath}", "{parentfolder}", "{grandparentfolder}", "{notefolder}", "{notepath}"].includes(variable.name)) {
+            } else if (["{directory:2}", "{folder:2}", "{vaultname}", "{vaultpath}", "{parentfolder}", "{grandparentfolder}", "{notefolder}", "{notepath}"].includes(variable.name)) {
                 categorized["File & Vault"].push(variable);
             } else if (["{imagename}", "{filetype}", "{sizeb}", "{sizekb}", "{sizemb}", "{notename}", "{notename_nospaces}"].includes(variable.name)) {
                 categorized["Basic"].push(variable);
@@ -1525,6 +1550,19 @@ function splitFilename(filename: string): {
         stem: normalized.slice(0, dot),
         extension: normalized.slice(dot + 1)
     };
+}
+
+function projectFolder(token: TemplateToken, path: string): string | null {
+    if (!/^(directory|folder):/i.test(token.body)) return null;
+    const match = /^(directory|folder):([1-9]\d*)$/i.exec(token.body);
+    if (!match || !Number.isSafeInteger(Number(match[2]))) {
+        throw tokenError(token, t("FOLDER_INVALID_DEPTH"));
+    }
+    const folders = path.split("/").slice(0, -1).filter(Boolean);
+    const depth = Number(match[2]);
+    if (match[1].toLowerCase() === "directory") return folders.slice(0, depth).join("/");
+    if (depth > folders.length) throw tokenError(token, t("FOLDER_MISSING_DEPTH"));
+    return folders[depth - 1];
 }
 
 function tokenError(token: TemplateToken, message: string): TemplateEvaluationError {

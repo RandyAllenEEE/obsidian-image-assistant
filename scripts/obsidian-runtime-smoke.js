@@ -171,6 +171,7 @@ async function main() {
     const loadPluginByHarness = readArgument('load-plugin', 'true') === 'true';
     const expectCaptions = readArgument('expect-captions', 'true') === 'true';
     const checkLifecycle = readArgument('lifecycle', 'true') === 'true';
+    const alignmentUrl = readArgument('alignment-url', 'https://example.com/image-assistant-align-smoke?id=1');
     const extended = readArgument('extended', 'false') === 'true';
     const verbose = readArgument('verbose', 'false') === 'true';
     const progress = message => {
@@ -584,7 +585,7 @@ async function main() {
                 const token = Date.now();
                 const tempPath = 'Image Assistant Alignment Smoke ' + token + '.md';
                 const imagePath = 'Image Assistant Dimension Smoke ' + token + '.png';
-                const repeatedUrl = 'https://example.com/image-assistant-align-smoke?id=1';
+                const repeatedUrl = ${JSON.stringify(alignmentUrl)};
                 const source = [
                     '![[' + imagePath + '|Square local caption|center|500]]',
                     '',
@@ -615,7 +616,7 @@ async function main() {
 
                     const container = leaf.view.containerEl;
                     const images = [...container.querySelectorAll('img')]
-                        .filter(image => image.src.includes('image-assistant-align-smoke')
+                        .filter(image => image.src === repeatedUrl
                             || image.src.includes('Image%20Assistant%20Dimension%20Smoke'));
                     const captions = [...container.querySelectorAll(
                         '.image-assistant-live-preview-caption[data-image-assistant-layout-key]'
@@ -637,7 +638,7 @@ async function main() {
                             alignment,
                             ownerCount: [image, ...getAncestors(image)]
                                 .filter(node => node.hasAttribute?.('data-image-assistant-layout-owner')).length,
-                            captionAlignment: caption?.getAttribute('data-image-assistant-caption-align') ?? null,
+                            captionAlignment: caption?.getAttribute('data-image-assistant-caption-placement') ?? null,
                             horizontalBound: rect ? alignment === 'left'
                                 ? Math.abs(rect.left - contentRect.left) <= 8
                                 : alignment === 'right'
@@ -778,7 +779,7 @@ async function main() {
             const validDimension = value => value
                 && value.imageWidth > 0
                 && value.imageHeight > 0
-                && value.dimensionMode === 'width'
+                && value.dimensionMode === null // width is now owned by Obsidian
                 && value.captionPositioned
                 && value.widthError <= 4
                 && value.ratioError !== null
@@ -943,9 +944,9 @@ async function main() {
                 };
                 const closeModal = async modalContent => {
                     const modal = modalContent?.closest('.modal');
-                    const closeButton = modal?.querySelector('.modal-close-button');
+                    const closeButton = modal?.querySelector('.modal-close-button, .modal-header-button:has(.lucide-x)');
                     closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-                    await new Promise(resolve => setTimeout(resolve, 100));
+                    await waitFor(() => !document.body.contains(modalContent));
                     return !document.body.contains(modalContent);
                 };
                 const chooseFolder = async () => {
@@ -1101,6 +1102,7 @@ async function main() {
                 const menuItems = [];
                 const hideCallbacks = [];
                 const menu = {
+                    addSections() { return this; },
                     addSeparator() {
                         menuItems.push({ separator: true });
                         return this;
@@ -1134,7 +1136,7 @@ async function main() {
                                 return this;
                             },
                             setSubmenu() {
-                                return this;
+                                return menu;
                             },
                             setTooltip() {
                                 return this;
@@ -1158,22 +1160,11 @@ async function main() {
                         for (const callback of hideCallbacks.splice(0)) callback();
                     }
                 };
-                // Feed the captured image to the plugin, then exercise the same
-                // official menu event used by Obsidian. Dispatching a browser
-                // contextmenu here would let Obsidian synchronously consume the
-                // pending context before this instrumented menu can inspect it.
-                const contextEvent = {
-                    target: image,
-                    defaultPrevented: true
-                };
+                // Drive the same plugin callback as file-menu without passing
+                // this instrumented submenu to unrelated core file actions.
+                const contextEvent = { target: image, defaultPrevented: true };
                 renderedMenu.handleContextMenuEvent(contextEvent);
-                application.workspace.trigger(
-                    'file-menu',
-                    menu,
-                    annotationFile,
-                    'link',
-                    leaf
-                );
+                renderedMenu.consumeFileMenu(menu, annotationFile, leaf);
                 const annotationItem = menuItems.find(item =>
                     !item.separator && item.icon === 'pencil'
                 );
@@ -1240,7 +1231,7 @@ async function main() {
                     sourceNaturalHeight: image.naturalHeight
                 };
                 const rootModal = modal.closest('.modal');
-                rootModal?.querySelector('.modal-close-button')?.dispatchEvent(
+                rootModal?.querySelector('.modal-close-button, .modal-header-button:has(.lucide-x)')?.dispatchEvent(
                     new MouseEvent('click', { bubbles: true })
                 );
                 await new Promise(resolve => setTimeout(resolve, 300));

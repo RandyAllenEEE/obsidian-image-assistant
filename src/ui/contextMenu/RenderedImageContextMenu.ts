@@ -1,3 +1,6 @@
+import { isDecorativeMedia } from "../caption/CaptionDomUtils";
+import { ImageOcrModal, canRecognizeImage } from "../ImageOcrModal";
+import { exportDrawingEmbed } from "./handlers/ExportDrawingEmbed";
 import {
     App,
     Component,
@@ -318,6 +321,20 @@ export class RenderedImageContextMenu extends Component {
             this.createActionDefinition(id, context));
         const drawingAction = this.createDrawingActionDefinition(context);
         if (drawingAction) moreActions.unshift(drawingAction);
+        const drawing = context.localFile && inspectDrawingFile(this.plugin, context.localFile);
+        if (!drawing && canRecognizeImage(this.plugin, context)) {
+            moreActions.push({ title: "MENU_OCR_IMAGE", icon: "scan-text",
+                run: () => new ImageOcrModal(this.plugin, context).open() });
+        }
+        if (drawing?.providerId === "excalidraw" && drawing.role === "source") {
+            for (const format of ["png", "svg"] as const) {
+                moreActions.push({
+                    title: format === "png" ? "MENU_EXCALIDRAW_EXPORT_PNG" : "MENU_EXCALIDRAW_EXPORT_SVG",
+                    icon: "image-down",
+                    run: () => exportDrawingEmbed(this.plugin, context, format)
+                });
+            }
+        }
         if (primaryItems.length === 0 && moreActions.length === 0) return false;
         const menuSession = this.ownership.claim(menu);
         if (!menuSession) return false;
@@ -636,7 +653,7 @@ export class RenderedImageContextMenu extends Component {
     }
 
     private isSupportedMediaTarget(element: Element): boolean {
-        if (element.closest(".map-view-main, .excalidraw-wrapper")) return false;
+        if (isDecorativeMedia(element)) return false;
         return !!element.closest(".markdown-preview-view, .markdown-source-view");
     }
 

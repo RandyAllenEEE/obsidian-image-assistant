@@ -38,6 +38,23 @@ describe("NamingEvaluationSession", () => {
         }));
     });
 
+    it("counts folders from the vault root in validation and evaluation", async () => {
+        const { activeFile, processor } = fixture();
+        const context = { file: new File([], "test.png"), activeFile };
+        activeFile.path = "项目/变流器/实验/记录.md";
+        expect(processor.previewFolders("{directory:2}/附件/{counter:00}",activeFile.path,true))
+            .toBe("项目/变流器/附件/{counter:00}");
+        expect(() => processor.previewFolders("{directory:2}",activeFile.path,false)).toThrow();
+        expect(await processor.processTemplate("{directory:2}/附件/{folder:2}", context)).toBe("项目/变流器/附件/变流器");
+        expect(await processor.processTemplate("{directory:5}", context)).toBe("项目/变流器/实验");
+        for (const token of ["{folder:4}", "{directory:0}", "{folder:-1}", "{folder:1.5}"]) {
+            expect(processor.validateTemplate(token, context).valid).toBe(false);
+            await expect(processor.processTemplate(token, context)).rejects.toThrow();
+        }
+        activeFile.path = "记录.md";
+        expect(await processor.processTemplate("{directory:2}/附件", context)).toBe("/附件");
+    });
+
     it("uses one time and random value per operation without recursive expansion", async () => {
         const { activeFile, processor } = fixture();
         const file = new File(

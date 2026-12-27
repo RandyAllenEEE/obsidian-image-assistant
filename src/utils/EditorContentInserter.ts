@@ -1,3 +1,5 @@
+import { MarkdownSourceContextIndex } from "./MarkdownSourceContext";
+import { encodeTableLink } from "./TableImageLink";
 import {
     Editor,
     EditorPosition,
@@ -45,7 +47,22 @@ export class EditorContentInserter {
      * @param res The final content to insert
      */
     insertResponseToEditor(res: string): boolean {
-        return this.placeholder?.replace(res) ?? false;
+        const session = this.placeholder;
+        if (!session || !session.active) return false;
+        if (this.view && this.ownerFile && this.view.file?.path !== this.ownerFile.path) {
+            session.release();
+            return false;
+        }
+        if (res.startsWith("![") && res.includes("|") && typeof this.editor.getValue === "function") {
+            const { line, ch } = session.start;
+            if (this.editor.getLine(line)?.includes("|")) {
+                const row = MarkdownSourceContextIndex.create(this.editor.getValue()).getLineStates()[line];
+                if (row?.table?.cells.some(cell => ch >= cell.from && ch <= cell.to)) {
+                    res = encodeTableLink(res);
+                }
+            }
+        }
+        return session.replace(res);
     }
 
 
@@ -53,6 +70,10 @@ export class EditorContentInserter {
      * Remove loading text (used for cleanup on error)
      */
     removeLoadingText(): boolean {
+        if (this.view && this.ownerFile && this.view.file?.path !== this.ownerFile.path) {
+            this.placeholder?.release();
+            return false;
+        }
         return this.placeholder?.remove() ?? false;
     }
 

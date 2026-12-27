@@ -11,3 +11,8 @@ export function isHtmlElementNode(value: unknown): value is HTMLElement {
 export function isHtmlImageElement(value: unknown): value is HTMLImageElement {
     return isElementNode(value) && value.tagName.toUpperCase() === 'IMG';
 }
+
+/** Keep UI artwork out of source matching, even when its URL matches a note image. */
+export function isDecorativeMedia(element: Element): boolean {
+    return !!element.closest("img.emoji, img.twemoji, img.cm-widgetBuffer, .clickable-icon, .svg-icon, .view-header, .excalidraw-wrapper, .map-view-main");
+}

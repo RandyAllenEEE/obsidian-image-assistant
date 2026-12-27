@@ -11,6 +11,17 @@ const RAW_XML_2 = RAW_XML.replace('<mxCell id="1"', '<mxCell id="2"');
 const SVG_2 = EMPTY_DRAWIO_SVG.replace('width="100px"', 'width="101px"');
 
 describe("DrawioEditorView atomic saves", () => {
+    it("rolls back an unconfirmed page edit before any vault write", async () => {
+        const {view,port,files} = makeView();
+        port.export.mockResolvedValue(result(RAW_XML));
+        const verify = vi.fn(() => { throw new Error("lost page"); });
+        await expect(view.applyDiagramXml(RAW_XML_2,{before:RAW_XML,verify})).rejects.toThrow(/lost page/);
+        expect(verify).toHaveBeenCalledWith(RAW_XML);
+        expect(port.load).toHaveBeenLastCalledWith(RAW_XML);
+        expect(files.save).not.toHaveBeenCalled();
+        expect(view.getRevision()).toBe(1);
+    });
+
     it("retries sequential exports when the canvas revision changes between XML and xmlsvg", async () => {
         const { view, files, port } = makeView();
         const order: string[] = [];
@@ -131,6 +142,7 @@ function makeView(path = "Assets/Drawing.drawio.svg") {
         saveRecoveryCopy: vi.fn()
     };
     const port = {
+        load: vi.fn(async (_xml: string) => undefined),
         export: vi.fn(),
         getViewMetadata: vi.fn(() => ({ currentPage: null, bounds: null, scale: null })),
         onDirty: vi.fn(() => () => undefined),

@@ -85,16 +85,16 @@ export class PasteHandler extends BasePasteHandler {
     ): Promise<void> {
         if (!context) return;
         let sizeWarningShown = false;
-        for (const file of files) {
-            // Insert uploading placeholder using EditorContentInserter
-            const inserter = new EditorContentInserter(
-                context.view ?? context.editor,
-                context.file
-            );
-
+        // Reserve the complete batch before the first await. Each tracked range follows
+        // edits independently, even if the user moves the cursor during an upload.
+        const batch = files.map(file => {
+            const inserter = new EditorContentInserter(context.view ?? context.editor, context.file);
+            inserter.insertLoadingText(`${t("LOADING_UPLOAD") || "Uploading"} ${file.name}...`);
+            return { file, inserter };
+        });
+        for (const { file, inserter } of batch) {
             try {
-                await inserter.runWithLoadingText(
-                    `${t("LOADING_UPLOAD") || "Uploading"} ${file.name}...`,
+                await inserter.runWithCurrentPlaceholder(
                     async session => {
                         const resolvedSize = await this.resolveUploadSize(
                             file,

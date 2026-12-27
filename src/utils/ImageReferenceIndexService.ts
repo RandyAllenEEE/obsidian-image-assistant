@@ -92,7 +92,7 @@ interface MutableSnapshot {
 }
 
 /**
- * Worker-backed V3 reference index. Obsidian objects and final local-path
+ * Worker-backed reference index. Obsidian objects and final local-path
  * resolution stay on the renderer thread; parsing and raw reverse buckets do not.
  */
 export class ImageReferenceIndexService extends Component {
@@ -776,7 +776,11 @@ export class ImageReferenceIndexService extends Component {
                     ));
                 await this.persistPromise;
             };
-            void run();
+            void run().catch(error => {
+                if (!this.destroyed && !isAbortError(error)) {
+                    console.warn("[Image Assistant] Reference index persistence failed:", error);
+                }
+            });
         }, PERSIST_QUIET_PERIOD_MS);
     }
 
@@ -815,7 +819,7 @@ export class ImageReferenceIndexService extends Component {
                 this.generation++;
                 return;
             } catch {
-                // The V3 index is a disposable cache and will be rebuilt.
+                // The index is a disposable cache and will be rebuilt.
             }
         }
     }

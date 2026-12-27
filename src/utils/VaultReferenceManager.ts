@@ -1,3 +1,4 @@
+import { decodeTableLink, encodeTableLink } from "./TableImageLink";
 import { App, TFile, LinkCache, EmbedCache, normalizePath } from "obsidian";
 import type ImageConverterPlugin from "../main";
 import { getAllReferenceLinks, type ReferenceLink } from "./RegexPatterns";
@@ -652,6 +653,8 @@ export class VaultReferenceManager {
                     fileReplaced = 0;
                     issues.length = 0;
                     const sortedLocations = [...locs].sort((a, b) => b.start - a.start);
+                    const rows = content.includes("|")
+                        ? MarkdownSourceContextIndex.create(content).getLineStates() : [];
                     let newContent = content;
 
                     for (const loc of sortedLocations) {
@@ -673,12 +676,16 @@ export class VaultReferenceManager {
                             continue;
                         }
 
-                        const newLinkString = replacementGenerator({
+                        const row = rows[loc.line];
+                        const inTable = row?.table?.cells.some(cell =>
+                            adjStart >= row.from + cell.from && adjEnd <= row.from + cell.to);
+                        const replacement = replacementGenerator({
                             ...loc,
                             start: adjStart,
                             end: adjEnd,
-                            original: actualOriginal
+                            original: inTable ? decodeTableLink(actualOriginal) : actualOriginal
                         });
+                        const newLinkString = inTable ? encodeTableLink(replacement) : replacement;
                         if (newLinkString === actualOriginal) continue;
 
                         newContent = newContent.substring(0, adjStart)

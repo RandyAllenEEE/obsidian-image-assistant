@@ -20,6 +20,8 @@ export interface SerializeLocalImageReferenceOptions {
     sourceFile: TFile;
     settings: LocalLinkSettings;
     originalLink?: string;
+    /** Keep an explicit vault directory when creating a sibling image. */
+    preserveWikiDirectory?: boolean;
     attributes?: string;
 }
 
@@ -57,7 +59,9 @@ export class LocalImageReferenceSerializer {
             : "markdown";
         if (model?.titleSuffix && targetSyntax === "wiki") targetSyntax = "markdown";
 
-        const path = this.formatPath(options.target, options.sourceFile, options.settings);
+        const path = options.preserveWikiDirectory && model?.syntax === "wiki" && model.path.includes("/")
+            ? model.path.slice(0, model.path.lastIndexOf("/") + 1) + options.target.name
+            : this.formatPath(options.target, options.sourceFile, options.settings);
         const attributes = model?.attributes ?? options.attributes ?? "";
         const embedded = model?.embedded ?? true;
         const titleSuffix = targetSyntax === "markdown" ? model?.titleSuffix ?? "" : "";

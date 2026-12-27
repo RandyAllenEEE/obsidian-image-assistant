@@ -67,15 +67,22 @@ class CdpClient {
     }
 }
 
+const expectedObsidian = argument('obsidian-version', '1.13.4');
+const expectedPlugin = argument('version', require('../manifest.json').version);
+function expectedTitle(title) {
+    return /^\d+\.\d+\.\d+$/.test(expectedObsidian)
+        && String(title).endsWith('Obsidian ' + expectedObsidian);
+}
+
 async function findIsolatedTarget(port) {
     const response = await fetch(`http://127.0.0.1:${port}/json/list`);
     if (!response.ok) throw new Error(`CDP target lookup failed: HTTP ${response.status}`);
     const targets = await response.json();
     const pages = targets.filter(target => target.type === 'page'
         && target.url.startsWith('app://obsidian.md/'));
-    const target = pages.find(candidate => /Obsidian 1\.13\.4/i.test(candidate.title ?? ''));
+    const target = pages.find(candidate => expectedTitle(candidate.title));
     if (!target) {
-        throw new Error('No isolated Obsidian 1.13.4 page exists on the requested CDP port');
+        throw new Error('No isolated Obsidian page exists on the requested CDP port');
     }
     return target;
 }
@@ -165,6 +172,7 @@ async function main() {
     try {
         await client.send('Page.enable');
         await client.send('Page.bringToFront');
+        await client.send('Emulation.setFocusEmulationEnabled', { enabled: true });
         const identity = await client.evaluate(`(() => ({
             title: document.title,
             vaultPath: globalThis.app?.vault?.adapter?.basePath ?? null,
@@ -176,11 +184,11 @@ async function main() {
         const processArgs = (identity.processArgs ?? []).join(' ').replace(/\\/g, '/').toLowerCase();
         if (!vaultPath.includes(REQUIRED_VAULT_MARKER)
             || !processArgs.includes(REQUIRED_VAULT_MARKER)
-            || !/Obsidian 1\.13\.4/i.test(identity.title ?? '')) {
+            || !expectedTitle(identity.title)) {
             throw new Error(`Isolation identity check failed: ${JSON.stringify(identity)}`);
         }
-        if (!identity.pluginLoaded || identity.pluginVersion !== '6.0.0') {
-            throw new Error(`Image Assistant 6.0.0 is not loaded: ${JSON.stringify(identity)}`);
+        if (!identity.pluginLoaded || identity.pluginVersion !== expectedPlugin) {
+            throw new Error(`Image Assistant ${expectedPlugin} is not loaded: ${JSON.stringify(identity)}`);
         }
 
         temporaryPath = `${TEMP_PREFIX}${Date.now()}`;
@@ -320,6 +328,7 @@ async function main() {
         const editorAfterDrag = await client.evaluate(
             `globalThis.__iaNativeResizeSmokeLeaf.view.editor.getValue()`
         );
+        await client.evaluate("globalThis.__iaNativeResizeSmokeLeaf.view.save()");
         const afterDrag = await client.evaluate(`globalThis.app.vault.read(
             globalThis.app.vault.getAbstractFileByPath(${JSON.stringify(`${temporaryPath}/smoke.md`)})
         )`);
@@ -339,6 +348,7 @@ async function main() {
                 failures.push(`${snapshot.alt}: expected exactly one native resize corner`);
             }
         }
+        if (editorAfterDrag !== afterDrag) failures.push('Saved note differs from resized editor content');
         if (before === editorAfterDrag || !/!\[ia-local\|[1-9]\d*\]/.test(editorAfterDrag)) {
             failures.push('Native corner drag did not update the local image to canonical W syntax');
         }

@@ -15,6 +15,24 @@ interface RenderContext {
 	refreshDisplay: () => void;
 }
 
+function showFolderPreview(row: Setting, plugin: ImageConverterPlugin, template = "", allowPath = false) {
+    if (!/{(?:directory|folder):/i.test(template)) {
+        row.setDesc("");
+        return;
+    }
+    const note = plugin.app.workspace.getActiveFile();
+    if (!note) {
+        row.setDesc(t("MSG_OPEN_MD_DOC"));
+        return;
+    }
+    try {
+        const value = plugin.variableProcessor.previewFolders(template, note.path, allowPath);
+        row.setDesc(t("FOLDER_PREVIEW", [value]));
+    } catch (error) {
+        row.setDesc(error instanceof Error ? error.message : String(error));
+    }
+}
+
 export function renderFolder(container: Fields, context: RenderContext): void {
 	const destination = context.plugin.settings.localProcessing.destination;
 
@@ -36,9 +54,11 @@ export function renderFolder(container: Fields, context: RenderContext): void {
 
 	if (destination.type === "SUBFOLDER") {
 		container.custom("MODAL_LABEL_SUBFOLDER_TEMPLATE", undefined, (setting) => {
+			showFolderPreview(setting, context.plugin, destination.subfolderTemplate);
 			setting.addText((text) => {
 				text.setValue(destination.subfolderTemplate || "").onChange(observe(async (value) => {
 					destination.subfolderTemplate = value;
+					showFolderPreview(setting, context.plugin, value);
 					await context.plugin.saveSettings();
 				}));
 				text.inputEl.setAttr("spellcheck", "false");
@@ -49,9 +69,11 @@ export function renderFolder(container: Fields, context: RenderContext): void {
 
 	if (destination.type === "CUSTOM") {
 		container.custom("LABEL_CUSTOM_PATH", undefined, (setting) => {
+			showFolderPreview(setting, context.plugin, destination.customTemplate, true);
 			setting.addText((text) => {
 				text.setValue(destination.customTemplate || "").onChange(observe(async (value) => {
 					destination.customTemplate = value;
+					showFolderPreview(setting, context.plugin, value, true);
 					await context.plugin.saveSettings();
 				}));
 				text.inputEl.setAttr("spellcheck", "false");
@@ -65,9 +87,11 @@ export function renderFilename(container: Fields, context: RenderContext): void 
 	const filename = context.plugin.settings.localProcessing.filename;
 
 	container.custom("LABEL_CUSTOM_IMAGENAME", undefined, (templateSetting) => {
+		showFolderPreview(templateSetting, context.plugin, filename.customTemplate);
 		templateSetting.addText((text) => {
 			text.setValue(filename.customTemplate || "").onChange(observe(async (value) => {
 				filename.customTemplate = value;
+				showFolderPreview(templateSetting, context.plugin, value);
 				await context.plugin.saveSettings();
 			}));
 			text.inputEl.setAttr("spellcheck", "false");

@@ -307,6 +307,38 @@ describe('Cloud PasteHandler applyImage behavior', () => {
     expect(app.workspace.getActiveViewOfType).not.toHaveBeenCalled();
   });
 
+  it("leaves the replacement note untouched when an upload resolves after switching notes", async () => {
+    const editor = new MemoryEditor();
+    const plugin = makePlugin(true);
+    plugin.settings.captions = {enabled:false};
+    const file = fakeTFile({path:"one.md"});
+    const view = {file,editor};
+    uploadByClipboardMock.mockImplementationOnce(async () => {
+      view.file = fakeTFile({path:"two.md"});
+      editor.value = "user text";
+      return {success:true,result:["https://cdn.example/a.png"]};
+    });
+    await new PasteHandler({} as any,plugin).processFiles(
+      [new File(["x"],"a.png",{type:"image/png"})],editor as any,{...makeContext(editor),file,view} as any);
+    expect(editor.value).toBe("user text");
+  });
+
+  it("places the entire batch before subsequent typing even when the cursor moves", async () => {
+    const editor = new MemoryEditor();
+    const plugin = makePlugin(true);
+    plugin.settings.captions = { enabled: false };
+    plugin.settings.pasteHandling.cloud.cloudLinkFormat = "markdown";
+    uploadByClipboardMock.mockImplementationOnce(async () => {
+      editor.value += "typed";
+      editor.setCursor({ line: 0, ch: 0 });
+      return { success: true, result: ["https://cdn.example/a.png"] };
+    }).mockResolvedValueOnce({ success: true, result: ["https://cdn.example/b.png"] });
+    const files = ["a.png", "b.png"].map(name => new File(["x"], name, { type: "image/png" }));
+    await new PasteHandler({} as any, plugin).processFiles(files, editor as any, makeContext(editor));
+    expect(editor.value).toBe("![](https://cdn.example/a.png)![](https://cdn.example/b.png)typed");
+    expect(editor.cursor.ch).toBe(0);
+  });
+
   it('inserts multiple uploaded links in clipboard order without nesting placeholders', async () => {
     uploadByClipboardMock
       .mockResolvedValueOnce({ success: true, result: ['https://cdn.example/first.png'] })

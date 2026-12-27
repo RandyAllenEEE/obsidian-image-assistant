@@ -28,6 +28,55 @@ const vertex = (value: string) =>
     `<mxCell id="2" value="${value}" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>`;
 
 describe("NextAiSession", () => {
+    it.each([false, true])("keeps every other page on full redraw (continued=%s)", async continued => {
+        const host = makeHost(multiPageXml(), 1);
+        const session = new NextAiSession(makePlugin(false) as never, host, makeStore() as never);
+        const cell = '<mxStyle name="groupBox" value="rounded=1;"/><mxCell id="3" value="result" style="groupBox;" x="10" y="0" w="100" h="40"/>';
+        aiMocks.responses.push(toolMessage("display_diagram", "redraw", { xml: continued ? cell.slice(0, -9) : cell }));
+        if (continued) aiMocks.responses.push(toolMessage("append_diagram", "more", { xml: cell.slice(-9) }));
+        aiMocks.responses.push(textMessage("done"));
+        await session.send({ text: "draw", attachments: [] });
+        expect(host.xml).toContain('value="first"');
+        expect(host.xml).toContain('name="Details"');
+        expect(host.xml).toContain('value="third"');
+        expect(Array.from(new DOMParser().parseFromString(host.xml, "application/xml")
+            .querySelectorAll("diagram"), node => node.getAttribute("id"))).toEqual(["first","second","third"]);
+        expect(host.xml).toContain('value="result"');
+        expect(host.xml).toContain('width="100"');
+        expect(host.xml).toContain("rounded=1");
+        expect(host.xml).not.toContain('value="second"');
+        expect(host.ensureRevisionSaved).toHaveBeenCalledOnce();
+        session.destroy();
+    });
+
+    it("refuses a full redraw without a reliable page index", async () => {
+        const host = makeHost(multiPageXml(), 0);
+        host.getViewMetadata.mockReturnValue({ currentPage: null });
+        const session = new NextAiSession(makePlugin(false) as never, host, makeStore() as never);
+        aiMocks.responses.push(toolMessage("display_diagram", "unknown", { xml: vertex("bad") }));
+        await session.send({ text: "draw", attachments: [] });
+        aiMocks.responses.length = 0;
+        expect(host.applyDiagramXml).not.toHaveBeenCalled();
+        session.destroy();
+    });
+
+    it.each(["page", "rename", "content"])("abandons a changed %s while capturing history", async change => {
+        const host = makeHost(multiPageXml(), 1);
+        host.captureAiHistory.mockImplementationOnce(async () => {
+            if (change === "page") host.getViewMetadata.mockReturnValue({currentPage:2});
+            if (change === "rename") host.file.path = "renamed.drawio.svg";
+            if (change === "content") host.xml = host.xml.replace('value="third"', 'value="manual"');
+        });
+        const session = new NextAiSession(makePlugin(false) as never,host,makeStore() as never);
+        aiMocks.responses.push(toolMessage("display_diagram","redraw",{xml:vertex("updated")}),textMessage("end"));
+        await session.send({text:"redraw",attachments:[]});
+        aiMocks.responses.length = 0;
+        expect(host.captureAiHistory).toHaveBeenCalledOnce();
+        expect(host.applyDiagramXml).not.toHaveBeenCalled();
+        expect(host.ensureRevisionSaved).not.toHaveBeenCalled();
+        session.destroy();
+    });
+
     it("edits only the active page and confirms the applied revision before tool success", async () => {
         const host = makeHost(multiPageXml(), 1);
         const session = new NextAiSession(makePlugin(false) as never, host as never, makeStore() as never);
@@ -363,7 +412,7 @@ function singlePageXml(): string {
 
 function multiPageXml(): string {
     const model = (value: string) => `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${vertex(value)}</root></mxGraphModel>`;
-    return `<mxfile><diagram id="first" name="Overview">${model("first")}</diagram><diagram id="second" name="Details">${model("second")}</diagram></mxfile>`;
+    return `<mxfile><diagram id="first" name="Overview">${model("first")}</diagram><diagram id="second" name="Details">${model("second")}</diagram><diagram id="third" name="Notes">${model("third")}</diagram></mxfile>`;
 }
 
 function storedSession(...messages: UIMessage[]): any {

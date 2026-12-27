@@ -10,6 +10,17 @@ const vertex = (id: string, parent = "1") =>
     `<mxCell id="${id}" value="${id}" vertex="1" parent="${parent}"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>`;
 
 describe("DiagramXmlTools", () => {
+    it("distinguishes incomplete streams from invalid complete cells and expands compact edges", () => {
+        expect(isCompleteCellFragment('<mxCell id="a" value="a > b')).toBe(false);
+        expect(isCompleteCellFragment("<garbage/>")).toBe(true);
+        expect(() => createDiagramFromCells("<garbage/>")).toThrow();
+        expect(() => createDiagramFromCells("extra text" + vertex("2"))).toThrow();
+        expect(() => createDiagramFromCells('<mxCell id="2" x="0" y="0" w="-1" h="10"/>')).toThrow();
+        const xml = createDiagramFromCells(vertex("2")+vertex("3")+'<mxCell id="4" source="2" target="3"/>');
+        expect(xml).toContain('edge="1"');
+        expect(xml).toContain('relative="1"');
+    });
+
     it("applies add and update as one validated transaction", () => {
         const current = createDiagramFromCells(vertex("2"));
         const result = applyDiagramOperations(current, [

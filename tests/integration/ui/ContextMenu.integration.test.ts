@@ -205,6 +205,19 @@ describe("ContextMenu integration", () => {
         fixture.manager.unload();
     });
 
+    it("does not capture emoji or toolbar icons in a note", () => {
+        const fixture = makeFixture();
+        const { image } = setupImage("reading");
+        image.classList.add("emoji");
+        image.dispatchEvent(new MouseEvent("contextmenu", {bubbles:true}));
+        expect((fixture.contextMenu as any).pendingByDocument.size).toBe(0);
+        image.classList.remove("emoji");
+        image.parentElement!.classList.add("clickable-icon");
+        image.dispatchEvent(new MouseEvent("contextmenu", {bubbles:true}));
+        expect((fixture.contextMenu as any).pendingByDocument.size).toBe(0);
+        fixture.manager.unload();
+    });
+
     it("does not exclude an ordinary drawing preview through CSS-class heuristics", () => {
         const fixture = makeFixture();
         const { image } = setupImage("reading");
@@ -235,7 +248,9 @@ describe("ContextMenu integration", () => {
         expect(submenuTitles(menu, "More image actions...")).toEqual([
             "Open in editor",
             "Copy image",
-            "Copy as Base64 encoded image"
+            "Copy as Base64 encoded image",
+            "Export this embed as PNG",
+            "Export this embed as SVG"
         ]);
         fixture.manager.unload();
     });
@@ -316,7 +331,7 @@ describe("ContextMenu integration", () => {
         expect(shownMenu).not.toBeNull();
         expect(menuTitles(shownMenu!)).toEqual(["More image actions..."]);
         expect(submenuTitles(shownMenu!, "More image actions..."))
-            .toEqual(["Open in editor"]);
+            .toEqual(["Open in editor", "Export this embed as PNG", "Export this embed as SVG"]);
         expect((fixture.contextMenu as any).pendingByDocument.size).toBe(0);
         fixture.manager.unload();
     });

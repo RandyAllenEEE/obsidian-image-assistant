@@ -1,3 +1,4 @@
+import { decodeTableLink, encodeTableLink } from "../../../src/utils/TableImageLink";
 import { describe, expect, it } from 'vitest';
 import {
     MarkdownSourceContextIndex,
@@ -12,6 +13,19 @@ import {
 } from '../../../src/utils/MarkdownSourceContext';
 
 describe('MarkdownSourceContext', () => {
+    it("preserves literal caption pipes, table columns, dimensions and reference paths", () => {
+        const wiki = "![[a.png|A\\|B|right|245]]";
+        const md = '![test|left|250](assets/p.png "title")';
+        const source = "|a|b|c|\n|--|--|--|\n|"+encodeTableLink(wiki)+"|"+encodeTableLink(md)+"|end|";
+        expect(decodeTableLink(encodeTableLink(wiki))).toBe(wiki);
+        expect(MarkdownSourceContextIndex.create(source).getLineStates()[2].table?.cells).toHaveLength(3);
+        expect(getContextualImageLinks(source).map(link=>link.path)).toEqual(["a.png","assets/p.png"]);
+        expect(getContextualReferenceLinks(source).map(link=>link.path)).toEqual(["a.png","assets/p.png"]);
+        const [first,second] = getCaptionLinkDescriptors(source);
+        expect(first.pipeData).toMatchObject({alt:"A|B",align:"right",size:{width:245}});
+        expect(second.pipeData).toMatchObject({alt:"test",align:"left",size:{width:250}});
+    });
+
     it('keeps rendered prose, callouts, and fenced Admonitions', () => {
         const source = [
             '![prose](prose.png)',

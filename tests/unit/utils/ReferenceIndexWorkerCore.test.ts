@@ -11,6 +11,15 @@ const MARKDOWN_METADATA = {
 };
 
 describe("ReferenceIndexWorkerCore", () => {
+    it("indexes escaped wiki links inside table cells as references to the image", () => {
+        const core = new ReferenceIndexWorkerCore();
+        const link = "![[assets/photo.png\\|cap\\|250]]";
+        core.upsertDocument(MARKDOWN_METADATA, "|a|b|\n|--|--|\n|x|" + link + "|");
+        const refs = core.queryLocal(["photo.png"],true,[])["photo.png"].references;
+        expect(refs).toHaveLength(1);
+        expect(refs[0].link).toMatchObject({path:"assets/photo.png",source:link});
+    });
+
     it("parses one Markdown context index and keeps safety and mutation views in one record", () => {
         const create = vi.spyOn(MarkdownSourceContextIndex, "create");
         const core = new ReferenceIndexWorkerCore();
@@ -59,7 +68,7 @@ describe("ReferenceIndexWorkerCore", () => {
         ).references).toHaveLength(1);
     });
 
-    it("round-trips only V3 data and rejects malformed or legacy payloads", () => {
+    it("round-trips current data and rejects malformed or legacy payloads", () => {
         const core = new ReferenceIndexWorkerCore();
         core.upsertDocument(MARKDOWN_METADATA, "![[assets/photo.png]]");
         const serialized = core.serialize();

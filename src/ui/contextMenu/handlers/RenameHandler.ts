@@ -1,3 +1,4 @@
+import { decodeTableLink, encodeTableLink } from "../../../utils/TableImageLink";
 import { App, normalizePath } from "obsidian";
 import * as path from "path";
 import { t } from "../../../lang/helpers";
@@ -58,9 +59,9 @@ export class RenameHandler {
             return failure(t("MSG_IMAGE_PROPERTIES_SOURCE_CHANGED"));
         }
 
-        const parsed = pipeSyntaxParser.parsePipeSyntax(
-            viewContext.match.linkText
-        );
+        const inTable = !!(viewContext.match.descriptor?.tableCell ?? context.descriptor?.tableCell);
+        const original = inTable ? decodeTableLink(viewContext.match.linkText) : viewContext.match.linkText;
+        const parsed = pipeSyntaxParser.parsePipeSyntax(original);
         if (!parsed) return failure(t("MSG_IMAGE_PROPERTIES_PARSE_FAILED"));
 
         const dimensionError = validateDimensions(changes);
@@ -77,12 +78,13 @@ export class RenameHandler {
             return failure(t("MSG_DIMENSIONS_RATIO_REQUIRED"));
         }
 
-        const updatedLink = this.buildUpdatedLink(
-            viewContext.match.linkText,
+        const rewritten = this.buildUpdatedLink(
+            original,
             parsed,
             changes,
             size
         );
+        const updatedLink = inTable ? encodeTableLink(rewritten) : rewritten;
         let linkUpdated = false;
         if (updatedLink !== viewContext.match.linkText) {
             const mutation = await this.editorTransaction.run(viewContext, {

@@ -2,6 +2,7 @@ import { ButtonComponent, FileView, Notice, setIcon, TFile, WorkspaceLeaf } from
 import type ImageConverterPlugin from "../../main";
 import { getErrorMessage } from "../../utils/ErrorUtils";
 import {
+    areDrawioModelsEquivalent,
     assertValidDiagramXml,
     assertValidDrawioSvg,
     assertUncompressedDiagramXml,
@@ -189,14 +190,42 @@ export class DrawioEditorView extends FileView {
         return this.editorReadyPromise;
     }
 
-    async applyDiagramXml(xml: string): Promise<number> {
+    private checkingAiEdit = false;
+    private verifiedEdit?: { revision: number; xml: string };
+
+    async applyDiagramXml(xml: string, guard?: { before: string; verify: (xml: string) => void }): Promise<number> {
         assertValidDiagramXml(xml);
         if (!this.port) throw new Error("Draw.io editor is not ready.");
         if (this.conflicted) throw new DrawingSaveConflictError(
             "Resolve the external drawing conflict before applying an AI edit."
         );
-        await this.port.load(xml);
+        if (this.checkingAiEdit) throw new Error("An AI edit is still being verified.");
+        if (guard && this.savePromise) throw new Error("Wait for the current diagram save before editing.");
+        const port = this.port;
+        this.checkingAiEdit = !!guard;
+        try {
+            await port.load(xml);
+            if (guard) {
+                if (port !== this.port || this.closing) throw new Error("The diagram was closed.");
+                xml = await this.exportXml();
+                if (this.conflicted || port !== this.port || this.closing) throw new DrawingSaveConflictError();
+                guard.verify(xml);
+            }
+        } catch (error) {
+            if (guard && port === this.port && !this.closing) {
+                try {
+                    await port.load(guard.before);
+                } catch {
+                    this.conflicted = true;
+                    throw new Error("Draw.io recovery failed. Reopen the saved file before editing.");
+                }
+            }
+            throw error;
+        } finally {
+            this.checkingAiEdit = false;
+        }
         this.revision++;
+        this.verifiedEdit = guard ? { revision: this.revision, xml } : undefined;
         this.latestRawXml = xml;
         this.latestRawXmlRevision = this.revision;
         return this.revision;
@@ -306,7 +335,7 @@ export class DrawioEditorView extends FileView {
     }
 
     async flush(): Promise<void> {
-        if (!this.port || !this.file || this.conflicted) return;
+        if (!this.port || !this.file || this.conflicted || this.checkingAiEdit) return;
         if (this.savePromise) return this.savePromise;
         if (this.revision === this.savedRevision) return;
         const requestedRevision = this.revision;
@@ -446,7 +475,7 @@ export class DrawioEditorView extends FileView {
 
     private bindDirtyListener(port: DiagramEditorPort): () => void {
         return port.onDirty(xml => {
-            if (port !== this.port) return;
+            if (port !== this.port || this.checkingAiEdit) return;
             this.revision++;
             this.latestRawXml = xml;
             this.latestRawXmlRevision = this.revision;
@@ -658,6 +687,14 @@ export class DrawioEditorView extends FileView {
             const { data: svg } = await port.export("xmlsvg");
             if (port !== this.port || this.revision !== snapshotRevision) continue;
             assertValidDrawioSvg(svg);
+            if (this.verifiedEdit?.revision === snapshotRevision) {
+                const expected = this.verifiedEdit.xml;
+                const embedded = extractDrawioModelFromSvg(svg);
+                if ((expected !== rawXml && areDrawioModelsEquivalent(rawXml, expected) !== true)
+                    || (expected !== embedded && areDrawioModelsEquivalent(embedded, expected) !== true)) {
+                    throw new Error("The exported Draw.io model differs from the verified AI edit.");
+                }
+            }
             this.lastValidatedSvg = svg;
             this.lastValidatedSvgRevision = snapshotRevision;
             return { revision: snapshotRevision, rawXml, svg };

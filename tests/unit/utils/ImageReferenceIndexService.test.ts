@@ -365,7 +365,7 @@ describe("ImageReferenceIndexService", () => {
         expect(app.vault.read).not.toHaveBeenCalled();
     });
 
-    it("rejects an unsupported V2 cache and rebuilds only V3 records", async () => {
+    it("rejects an unsupported V2 cache and rebuilds only current records", async () => {
         const contents = new Map([
             ["notes/source.md", "![[assets/photo.png]]"],
             ["boards/source.canvas", JSON.stringify({ nodes: [] })]
@@ -390,7 +390,7 @@ describe("ImageReferenceIndexService", () => {
 
         expect(snapshot.referenceCount).toBe(1);
         expect(app.vault.read).toHaveBeenCalled();
-        expect(persisted.version).toBe(3);
+        expect(persisted.version).toBe(4);
         expect(persisted.documents[0]).toHaveProperty("links");
         expect(persisted.documents[0]).not.toHaveProperty("safetyLinks");
     });

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add one-batch original image insertion, root-relative folder tokens, local image OCR preview and independent Excalidraw region exports.
+- Share reference-aware save and copy controls across crop, perspective and annotation. Preserve rotated bounds and skip unchanged exports.
+- Protect other Draw.io pages during Next AI edits and continuation, support compact cells and named styles, and omit older image payloads from new requests.
+- Preserve escaped image attributes in Markdown tables and reserve cloud upload positions before awaiting the first response.
+- Rebuild the disposable reference index for escaped links, simplify repeated source scans, and restore native annotation close controls on recent Obsidian versions.
+
 ## 7.0.1 - 2026-12-26
 
 - Use native settings and secret selectors for OCR and Next AI.

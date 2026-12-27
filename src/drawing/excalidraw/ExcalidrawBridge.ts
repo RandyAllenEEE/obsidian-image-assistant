@@ -1,4 +1,5 @@
 import { App, TFile, type WorkspaceLeaf } from "obsidian";
+import { t } from "../../lang/helpers";
 
 export const MINIMUM_SILENT_CREATE_VERSION = "1.9.19";
 
@@ -18,6 +19,11 @@ interface ExcalidrawAutomateApi {
     isExcalidrawView?(view: unknown): boolean;
     create?(options: ExcalidrawCreateOptions): Promise<string>;
     getListOfTemplateFiles?(): TFile[] | null | Promise<TFile[] | null>;
+    renderMarkdownDrawingEmbed?(source: string, options: {
+        sourcePath: string; format: "svg" | "png"; document: Document;
+    }): Promise<null | ({ file: TFile } & (
+        { kind: "markdown" } | { kind: "svg"; svg: SVGSVGElement } | { kind: "png"; png: Blob }
+    ))>;
     destroy?(): void;
 }
 
@@ -79,6 +85,27 @@ export class ExcalidrawBridge {
         } finally {
             destroyApi(api);
         }
+    }
+
+    async renderEmbed(file: TFile, source: string, sourcePath: string, format: "svg" | "png",
+        document: Document): Promise<ArrayBuffer> {
+        return this.withApi(async api => {
+            if (!api.renderMarkdownDrawingEmbed) throw new Error(t("EXCALIDRAW_EXPORT_UNAVAILABLE"));
+            const result = await api.renderMarkdownDrawingEmbed(source, { sourcePath, format, document });
+            if (result?.kind === "markdown") throw new Error(t("EXCALIDRAW_EXPORT_TEXT"));
+            if (!result || result.kind !== format || result.file.path !== file.path) {
+                throw new Error(t("EXCALIDRAW_EXPORT_UNRESOLVED"));
+            }
+            if (result.kind === "png") {
+                const data = await result.png.arrayBuffer();
+                if (data.byteLength < 8 || new DataView(data).getUint32(0) !== 0x89504e47) {
+                    throw new Error(t("EXCALIDRAW_EXPORT_UNRESOLVED"));
+                }
+                return data;
+            }
+            if (result.svg.localName !== "svg") throw new Error(t("EXCALIDRAW_EXPORT_UNRESOLVED"));
+            return new TextEncoder().encode(new XMLSerializer().serializeToString(result.svg)).buffer;
+        });
     }
 
     async listTemplates(): Promise<TFile[]> {

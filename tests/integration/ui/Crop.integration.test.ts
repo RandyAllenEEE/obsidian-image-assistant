@@ -188,6 +188,8 @@ describe('Crop integration behaviors (21.1–21.10)', () => {
     container.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200, bubbles: true }));
     container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
 
+    Object.defineProperties(originalImg, { naturalWidth: { value: 600 }, naturalHeight: { value: 400 } });
+    setRect(root.querySelector(".selection-area") as HTMLElement, { left: 100, top: 100, width: 100, height: 100 });
     const spy = (app.vault as any).modifyBinary as any;
 
     // Stub toBlob to complete synchronously for deterministic tests
@@ -220,49 +222,15 @@ describe('Crop integration behaviors (21.1–21.10)', () => {
     expect(spy).toHaveBeenCalled();
   }, 20000);
 
-  it('21.9 No selection: full image saved without cropping', async () => {
+  it('21.9 preserves original bytes when nothing changed', async () => {
     const { crop, app } = openCropWithImage();
-    crop.onOpen();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const root = (crop as any).contentEl as HTMLElement;
-    const spy = (app.vault as any).modifyBinary as any;
-
-    // Simulate load
-    const container = root.querySelector('.crop-container') as HTMLDivElement;
-    const originalImg = root.querySelector('.crop-original-image') as HTMLImageElement;
-    setRect(container, { left: 0, top: 0, width: 600, height: 400 });
-    setRect(originalImg, { left: 0, top: 0, width: 600, height: 400 });
-    originalImg.dispatchEvent(new Event('load'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    // Stub toBlob to complete synchronously for deterministic tests
-    const realToBlob = (HTMLCanvasElement.prototype as any).toBlob;
-    (HTMLCanvasElement.prototype as any).toBlob = function(cb: any, type?: string) {
-      const mime = typeof type === 'string' ? type : 'image/png';
-      const blob = new Blob([makeJpegBytes({ w: 1, h: 1 })], { type: mime });
-      cb(blob);
-    };
-
-    // Stub getContext to provide a minimal 2D context
-    const realGetContext = (HTMLCanvasElement.prototype as any).getContext;
-    (HTMLCanvasElement.prototype as any).getContext = function(_type: string) {
-      return {
-        drawImage: () => {},
-        translate: () => {},
-        rotate: () => {},
-        scale: () => {},
-        clearRect: () => {}
-      } as any;
-    };
-
-    // Directly invoke save to avoid UI wiring races
-    await (crop as any).saveImage();
-
-    // Restore stubs
-    (HTMLCanvasElement.prototype as any).toBlob = realToBlob;
-    (HTMLCanvasElement.prototype as any).getContext = realGetContext;
-
-    expect(spy).toHaveBeenCalled();
+    const opening = crop.onOpen();
+    await Promise.resolve();
+    crop.contentEl.querySelector('.crop-original-image')!.dispatchEvent(new Event('load'));
+    await opening;
+    await crop.saveImage();
+    expect(app.vault!.modifyBinary).not.toHaveBeenCalled();
+    crop.onClose();
   });
 
   it('does not reset the active view while refreshing a saved image', async () => {
@@ -317,6 +285,7 @@ describe('Crop integration behaviors (21.1–21.10)', () => {
     };
 
     try {
+      (crop as any).rotate(45);
       const saving = (crop as any).saveImage();
       await Promise.resolve();
       crop.onClose();

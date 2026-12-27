@@ -36,6 +36,15 @@ export class PasteHandler extends BasePasteHandler {
     ): Promise<void> {
         if (!context) return;
         const sourceFile = context.file;
+        if (!files.length) return;
+        const keepOriginal = this.plugin.consumeOriginalBatch?.() ?? false;
+        const { filename, destination, link, embedResize, externalTools, conversion: defaults } =
+            structuredClone(this.plugin.settings.localProcessing);
+        const conversion = keepOriginal
+            ? { ...defaults, outputFormat: "NONE" as const, resizeMode: "None" as ResizeMode }
+            : defaults;
+        const batch = {};
+        const folders = new Map<string, Promise<void>>();
         const filePromises = files.map((file) => {
             const inserter = new EditorContentInserter(
                 context.view ?? editor,
@@ -44,9 +53,6 @@ export class PasteHandler extends BasePasteHandler {
             inserter.insertLoadingText(`${t("LOADING_PROCESS") || "Processing"} ${file.name}...`);
 
             return async () => inserter.runWithCurrentPlaceholder(async () => {
-                const localProcessing = this.plugin.settings.localProcessing;
-                const { conversion, filename, destination, link, embedResize, externalTools } = localProcessing;
-
                 try {
                     // Determine Destination
                     const destinationResult = await this.plugin.folderAndFilenameManagement.determineDestination(
@@ -54,13 +60,17 @@ export class PasteHandler extends BasePasteHandler {
                         sourceFile,
                         conversion,
                         filename,
-                        destination
+                        destination,
+                        batch
                     );
                     const destinationPath = destinationResult.destinationPath;
                     let newFilename = destinationResult.newFilename;
 
                     // Ensure destination folder exists
-                    await this.plugin.folderAndFilenameManagement.ensureFolderExists(destinationPath);
+                    if (!folders.has(destinationPath)) {
+                        folders.set(destinationPath, this.plugin.folderAndFilenameManagement.ensureFolderExists(destinationPath));
+                    }
+                    await folders.get(destinationPath);
 
                     // Pre-check for skip optimization
                     if (filename?.conflictResolution === 'skip') {
@@ -88,7 +98,7 @@ export class PasteHandler extends BasePasteHandler {
                     let finalBuffer: ArrayBuffer | null = null;
 
                     // Check if should skip conversion
-                    if (conversion && this.plugin.folderAndFilenameManagement.shouldSkipConversion(file.name, conversion)) {
+                    if (keepOriginal || (conversion && this.plugin.folderAndFilenameManagement.shouldSkipConversion(file.name, conversion))) {
                         finalBuffer = await file.arrayBuffer();
                         newFilename = replaceFilenameExtension(newFilename, file.name);
                     } else {

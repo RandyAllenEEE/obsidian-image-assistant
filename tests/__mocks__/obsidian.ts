@@ -83,6 +83,7 @@ export class Modal {
     this.contentEl = document.createElement('div');
   }
   
+  setTitle(text: string) { this.titleEl.textContent = text; return this; }
   open() {}
   close() {}
   onOpen() {}
@@ -155,6 +156,7 @@ export class ButtonComponent {
   setClass(cls: string): this { this.buttonEl.classList.add(cls); return this; }
   removeCta(): this { this.buttonEl.classList.remove('cta'); return this; }
   setCta(): this { this.buttonEl.classList.add('cta'); return this; }
+  setWarning(): this { return this.setDestructive(); }
   setDestructive(): this { this.buttonEl.classList.add('warning'); return this; }
   setDisabled(disabled: boolean): this {
     this.buttonEl.disabled = disabled;
@@ -223,6 +225,7 @@ export class TextComponent {
 }
 
 export class DropdownComponent {
+  getValue(): string { return this.selectEl.value; }
   setDisabled(disabled: boolean) { this.selectEl.disabled = disabled; return this; }
   selectEl: HTMLSelectElement;
   private changeCb: ((val: string) => void) | null = null;

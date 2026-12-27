@@ -1,3 +1,4 @@
+import { t } from "../lang/helpers";
 // FolderAndFilenameManagement.ts
 import { TFile, TFolder, App, normalizePath, Notice } from "obsidian";
 import * as path from 'path';
@@ -17,6 +18,11 @@ import { getErrorMessage } from "../utils/ErrorUtils";
 import { assertSafeVaultFilename, normalizeVaultFolderPath } from "../utils/VaultPathUtils";
 import { AsyncLock } from "../utils/AsyncLock";
 import { createUniqueOperationId } from "../utils/UniqueOperationId";
+
+/** Scoped to one paste/drop in one source note. Template paths stay per-file. */
+export interface AttachmentBatch {
+    defaultDirectory?: Promise<string>;
+}
 
 export interface ImageNamePlan {
     readonly destinationPath: string;
@@ -52,6 +58,11 @@ export class FolderAndFilenameManagement {
     ): void {
         const context = { file, activeFile };
 
+        if (/{directory:/i.test(selectedFilenameSetting?.customTemplate ?? "")
+            || (selectedFolderSetting?.type === "SUBFOLDER" && /{directory:/i.test(selectedFolderSetting.subfolderTemplate ?? ""))) {
+            throw new Error(t("FOLDER_PATH_ONLY"));
+        }
+
         // Validate folder template if it's a custom template
         if (selectedFolderSetting?.type === "CUSTOM" && selectedFolderSetting.customTemplate) {
             const folderValidation = this.variableProcessor.validateTemplate(selectedFolderSetting.customTemplate, context);
@@ -86,7 +97,8 @@ export class FolderAndFilenameManagement {
         activeFile: TFile,
         selectedConversionSetting: LocalConversionSettings,
         selectedFilenameSetting: LocalFilenameSettings,
-        selectedFolderSetting: LocalDestinationSettings
+        selectedFolderSetting: LocalDestinationSettings,
+        batch?: AttachmentBatch
     ): Promise<ImageNamePlan> {
         // Step 0: Validate templates before processing
         this.validateTemplates(file, activeFile, selectedFilenameSetting, selectedFolderSetting);
@@ -98,12 +110,10 @@ export class FolderAndFilenameManagement {
         });
 
         // Step 1: Determine the target directory based on the local folder setting
-        const destinationDir = await this.getDestinationDirectory(
-            selectedFolderSetting,
-            file,
-            activeFile,
-            namingSession
-        );
+        const resolveDirectory = () => this.getDestinationDirectory(selectedFolderSetting, file, activeFile, namingSession);
+        const destinationDir = await (batch && selectedFolderSetting?.type === "DEFAULT"
+            ? batch.defaultDirectory ??= resolveDirectory()
+            : resolveDirectory());
 
         let newFilename: string;
 
@@ -147,7 +157,13 @@ export class FolderAndFilenameManagement {
 
         switch (selectedFolderSetting?.type) {
             case "DEFAULT":
-                destinationDir = this.getDefaultAttachmentFolderPath(activeFile);
+                if (this.app.fileManager?.getAvailablePathForAttachment) {
+                    // Obsidian owns the directory. Our conflict policy still owns the filename.
+                    const path = await this.app.fileManager.getAvailablePathForAttachment(file.name, activeFile.path);
+                    destinationDir = path.substring(0, path.lastIndexOf("/")) || "/";
+                } else {
+                    destinationDir = this.getDefaultAttachmentFolderPath(activeFile);
+                }
                 break;
             case "ROOT":
                 destinationDir = this.app.vault.getRoot().path;
@@ -655,6 +671,7 @@ export class FolderAndFilenameManagement {
             }
         );
 
+        if (!result && /^{directory:[1-9]\d*}$/i.test(template)) return "/";
         // Clean up the path
         result = result.normalize("NFC").replace(/\\/g, "/");
         result = result.replace(/\/+/g, "/");

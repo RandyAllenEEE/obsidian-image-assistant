@@ -98,6 +98,15 @@ export default class ImageConverterPlugin extends Plugin {
     // Handlers
     cloudImageHandler: CloudImageHandler;
     localImageHandler: LocalImageHandler;
+    private originalStatus: HTMLElement | null = null;
+    private keepOriginalPending = false;
+
+    consumeOriginalBatch(): boolean {
+        if (!this.keepOriginalPending) return false;
+        this.keepOriginalPending = false;
+        this.originalStatus?.hide();
+        return true;
+    }
 
     // Concurrent Queue
     public concurrentQueue: ConcurrentQueue;
@@ -322,6 +331,25 @@ export default class ImageConverterPlugin extends Plugin {
             }
         });
 
+        this.addCommand({
+            id: "keep-next-local-images-original",
+            name: t("CMD_NEXT_ORIGINAL"),
+            checkCallback: checking => {
+                if (!this.keepOriginalPending && this.getEffectivePasteMode(this.app.workspace.getActiveFile()) !== "local") return false;
+                if (!checking) {
+                    if (this.consumeOriginalBatch()) new Notice(t("NEXT_ORIGINAL_OFF"));
+                    else {
+                        this.keepOriginalPending = true;
+                        this.originalStatus ??= this.addStatusBarItem();
+                        this.originalStatus.show();
+                        this.originalStatus.setText(t("NEXT_ORIGINAL_STATUS"));
+                        new Notice(t("NEXT_ORIGINAL_ARMED"));
+                    }
+                }
+                return true;
+            }
+        });
+
         // Frontmatter 模式控制命令
         this.addCommand({
             id: 'configure-paste-mode-current-note',
@@ -369,6 +397,8 @@ export default class ImageConverterPlugin extends Plugin {
     }
 
     onunload(): void {
+        this.consumeOriginalBatch();
+        this.originalStatus = null;
         void this.settingsWriter.stop().catch(reportApplyError);
         this.runtimeUnloaded = true;
         // Obsidian does not await plugin unload. The drawing controller nevertheless

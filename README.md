@@ -22,6 +22,18 @@
 
 ---
 
+## Unreleased changes
+
+- Run **Toggle original files for next local image paste or drop** to keep the incoming bytes for one local batch. Run it again to cancel. Naming, folders, display width and the four existing conflict choices still apply. The clipboard may already have converted the original to PNG.
+- In **More image actions**, **Recognize image text…** shows the configured LaTeX or Markdown provider before sending a local static image. Choose **Recognize** to start, then review and copy the result. Closing the dialog discards the preview. The OCR switch controls this action.
+- **Save as copy** creates a sibling `-edit` image and changes only the clicked link. Normal Save overwrites automatically only for a single confirmed reference. Shared images and uncertain reference counts prompt for a decision. Changes to the original or the open note can require reopening the editor.
+- In **Crop**, use **Perspective** to place four corners clockwise from the top left. Select a ratio before correction. Apply the preview and drag the preselected rectangle to include surrounding content. Reset restores the original photo. Extremely distorted or oversized projections are rejected.
+- Use `{directory:2}/assets` in a custom folder path to keep the first two levels from the vault root. `{folder:2}` inserts just the second directory name. A shorter path uses the available levels for `directory` and reports the missing level for `folder`. The settings preview expands only those directory tokens.
+- On a saved Excalidraw embed, **Export this embed as PNG/SVG** uses the installed plugin's [public embed renderer](https://github.com/zsviczian/obsidian-excalidraw-plugin/blob/2.30.0/docs/API/utility.md#rendermarkdowndrawingembed). It creates a separate `-export` file beside the drawing. The source, managed previews and note stay unchanged.
+- Next AI edits the active page and checks the page identity, revision and exported model before saving. Keep the diagrams.net embed URL separate from the Next AI service URL. Image Assistant continues to use its own chat panel.
+
+[中文使用说明与验证记录](docs/image-workflows.md)
+
 ## What's New in v7.0.1
 
 Use Obsidian controls for OCR, drawing, cropping, annotation and batch operations. Choose cleanup folders from the vault and navigate annotation colors, backgrounds and presets with the keyboard.
@@ -348,7 +360,7 @@ Local conversion, compression, annotation, drawing-file persistence, and Vault f
 
 - PicGo/PicList and cloud upload providers receive the images selected for upload and the credentials required by that provider.
 - OCR/LaTeX providers receive the selected image; OpenAI-compatible visual OCR also receives the configured prompt, model ID, and API credential. Credential-bearing OCR requests reject redirects and require HTTPS outside loopback.
-- A configured Draw.io embed receives the diagram loaded into its iframe. Next AI additionally receives the complete diagram XML, user prompts, extracted document/URL content, explicit attachments, and the credentials described in its settings. Visual-validation modes may send the active-page PNG.
+- A configured Draw.io embed receives the diagram loaded into its iframe. Next AI receives active-page XML, conversation history, user prompts, extracted document/URL content, images from the latest user turn and configured authentication details. The local session retains older images for replay. Visual-validation modes may send the active-page PNG.
 - The Excalidraw bridge itself calls the separately installed local plugin's public API; any network behavior inside that external plugin remains governed by its own settings.
 
 Secrets are stored by reference in Obsidian Secret Storage where supported, but the selected remote service necessarily receives the credential used to authenticate a request. Use only endpoints you trust and review their retention, privacy, and billing policies. See [DISCLAIMER.md](DISCLAIMER.md) for the complete operational notice.

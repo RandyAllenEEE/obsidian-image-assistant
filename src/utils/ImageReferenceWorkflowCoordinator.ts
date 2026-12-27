@@ -1,3 +1,4 @@
+import { decodeTableLink, encodeTableLink } from "./TableImageLink";
 import { TFile, type App, type Editor, type MarkdownView } from "obsidian";
 import type ImageConverterPlugin from "../main";
 import { t } from "../lang/helpers";
@@ -75,6 +76,7 @@ export interface ClickedImageReferenceContext {
         readonly start: number;
         readonly end: number;
         readonly linkText: string;
+        readonly descriptor?: { readonly tableCell?: unknown };
     };
 }
 
@@ -745,12 +747,14 @@ export class ImageReferenceWorkflowCoordinator {
 
         let replacement: string;
         try {
+            const inTable = !!context.match.descriptor?.tableCell;
             replacement = this.serializeReplacement(
-                current,
+                inTable ? decodeTableLink(current) : current,
                 destination,
                 context.file,
                 source.kind === "url"
             );
+            if (inTable) replacement = encodeTableLink(replacement);
         } catch (error) {
             return incompleteClickedResult(getErrorMessage(error));
         }

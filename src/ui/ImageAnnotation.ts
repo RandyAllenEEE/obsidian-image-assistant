@@ -1,3 +1,5 @@
+import { ImageEditSave } from "./ImageEditSave";
+import type { ImageViewContext } from "./contextMenu/utils/ImageViewContextResolver";
 import { ColorComponent, SliderComponent,
 	App,
 	Modal,
@@ -78,6 +80,7 @@ export class ImageAnnotationModal extends Modal {
 	private backgroundAlpha?: SliderComponent;
 	private openVersion = 0;
 	private readonly commitGuard = new ModalCommitGuard();
+	private readonly editSave?: ImageEditSave;
 	private readonly commitService: ImageEditCommitService;
 	private sourceRevision: ImageFileRevision | null = null;
 	private closed = true;
@@ -157,9 +160,11 @@ export class ImageAnnotationModal extends Modal {
 		app: App,
 		private plugin: ImageConverterPlugin,
 		private file: TFile,
-		private readonly suppliedEditCapability?: CanvasEditCapability
+		private readonly suppliedEditCapability?: CanvasEditCapability,
+		context?: ImageViewContext | null
 	) {
 		super(app);
+		if (plugin && context !== undefined) this.editSave = new ImageEditSave(plugin, context, file);
 		this.commitService = new ImageEditCommitService(
 			app,
 			candidate => isProtectedDrawingFile(plugin, candidate)
@@ -1238,6 +1243,9 @@ export class ImageAnnotationModal extends Modal {
 			.setTooltip(t("TOOLTIP_ANNOTATION_SAVE_HOTKEY"))
 			.setIcon('checkmark')
 			.onClick(() => this.saveAnnotation());
+		if (this.editSave?.canCopy) {
+			new ButtonComponent(utilityGroup).setButtonText(t("EDIT_COPY")).onClick(() => this.saveAnnotation(true));
+		}
 		this.saveButton = saveBtn;
 
 		saveBtn.buttonEl.addClass('mod-cta');
@@ -1722,8 +1730,7 @@ export class ImageAnnotationModal extends Modal {
 				target.tagName.toLowerCase() === 'canvas' ||
 				target.closest('.image-converter-annotation-tool-annotation-toolbar') !== null ||
 				target.closest('.image-converter-annotation-tool-color-picker-wrapper') !== null ||
-				target.closest('.modal-close-button') !== null ||
-				target.hasClass('modal-close-button')
+				target.closest('.modal-close-button, .modal-header-button') !== null
 			);
 		};
 
@@ -2667,6 +2674,10 @@ export class ImageAnnotationModal extends Modal {
 		// Get all objects except the background image
 		const objects = this.canvas.getObjects().slice(1);
 		if (objects.length === 0) return;
+			if (objects.length === 1 && objects[0] instanceof FabricImage && this.currentBackground === "transparent") {
+				new Notice(t("EDIT_NO_CHANGE"));
+				return;
+			}
 
 		// If we're in drawing or text mode, temporarily disable it
 		const wasDrawingMode = this.isDrawingMode;
@@ -2705,7 +2716,7 @@ export class ImageAnnotationModal extends Modal {
 	}
 
 
-	async saveAnnotation() {
+	async saveAnnotation(forceCopy = false) {
 		if (!this.canvas) return;
 		if (this.saving) return;
 		const commitToken = this.commitGuard.beginPreparing();
@@ -3018,9 +3029,15 @@ export class ImageAnnotationModal extends Modal {
 			if (!this.sourceRevision) {
 				throw new Error(t("MSG_IMAGE_SOURCE_REVISION_MISSING"));
 			}
+			const options = await this.editSave?.prepare(forceCopy, arrayBuffer, () => this.commitGuard.isCurrent(commitToken));
+			if (options === null) {
+				this.commitGuard.fail(commitToken);
+				return;
+			}
 			if (!this.commitGuard.beginCommitting(commitToken)) return;
 
 			const commitResult = await this.commitService.commit({
+				...options,
 				file: this.file,
 				expectedRevision: this.sourceRevision,
 				data: arrayBuffer
@@ -3038,7 +3055,7 @@ export class ImageAnnotationModal extends Modal {
 
 			let refreshed = true;
 			try {
-				await this.plugin.imageResourceRefreshService.refreshFile(this.file);
+				if (!options?.writeCopy) await this.plugin.imageResourceRefreshService.refreshFile(this.file);
 			} catch (refreshError) {
 				refreshed = false;
 				console.warn('Image was saved, but rendered images could not be refreshed', refreshError);

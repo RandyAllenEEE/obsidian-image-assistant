@@ -147,12 +147,15 @@ function createFallbackSession(
 
         const startOffset = positionToOffset(editor, state.start);
         const endOffset = startOffset + state.text.length;
-        const shouldFollowReplacement = positionsEqual(editor.getCursor(), end);
+        const cursor = editor.getCursor();
+        const shouldFollowReplacement = positionsEqual(cursor, end);
+        let following: SessionState | undefined;
         const sessions = activeSessions.get(editor);
         const otherOffsets = new Map<SessionState, number>();
         sessions?.forEach((session) => {
             if (session !== state && session.active) {
                 otherOffsets.set(session, positionToOffset(editor, session.start));
+                if (positionsEqual(cursor, advancePosition(session.start, session.text))) following = session;
             }
         });
 
@@ -173,6 +176,8 @@ function createFallbackSession(
         sessions?.delete(state);
         if (shouldFollowReplacement) {
             editor.setCursor(advancePosition(state.start, replacement));
+        } else if (following?.active && positionsEqual(cursor, editor.getCursor())) {
+            editor.setCursor(advancePosition(following.start, following.text));
         }
         return true;
     };

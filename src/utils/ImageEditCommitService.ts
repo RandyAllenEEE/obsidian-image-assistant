@@ -11,6 +11,8 @@ export interface ImageEditCommitRequest {
     readonly file: TFile;
     readonly expectedRevision: ImageFileRevision;
     readonly data: ArrayBuffer;
+    readonly beforeWrite?: () => Promise<boolean>;
+    readonly writeCopy?: () => Promise<void>;
 }
 
 export interface ImageEditCommitResult {
@@ -77,6 +79,19 @@ export class ImageEditCommitService {
                 request.data,
                 currentFile.extension
             );
+            if (request.beforeWrite && !await request.beforeWrite()) {
+                return { success: false, written: false, stale: true };
+            }
+            if (this.app.vault.getAbstractFileByPath(request.expectedRevision.path) !== currentFile
+                || currentFile.path !== request.expectedRevision.path
+                || currentFile.stat.mtime !== request.expectedRevision.mtime) {
+                return { success: false, written: false, stale: true };
+            }
+            if (this.isProtectedDrawing(currentFile)) return failure("Managed drawing");
+            if (request.writeCopy) {
+                await request.writeCopy();
+                return { success: true, written: true, stale: false };
+            }
             await this.app.vault.modifyBinary(currentFile, request.data);
             return {
                 success: true,

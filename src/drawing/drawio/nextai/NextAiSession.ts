@@ -1,3 +1,4 @@
+import { areDrawioModelsEquivalent } from "../DiagramFile";
 import {
     DefaultChatTransport,
     getToolName,
@@ -17,7 +18,10 @@ import type {
 } from "../DrawioTypes";
 import {
     applyDiagramOperations,
-    createDiagramFromCells,
+    activePageXml,
+    redrawPage,
+    samePage,
+    verifyPageEdit,
     getDiagramPageContext,
     isCompleteCellFragment,
     validateDiagramStructure,
@@ -112,7 +116,10 @@ export class NextAiSession implements DrawingAiAssistant {
     private lifecycle = 0;
     private destroyed = false;
     private previousXml = "";
+    private previousPage?: DiagramPageContext;
     private partialXml = "";
+    private readonly cellStyles = new Map<string, string>();
+    private lastAppliedRevision: number | null = null;
     private lastUserText = "";
     private notice = "";
     private readonly userPresentation: Record<string, {
@@ -150,8 +157,15 @@ export class NextAiSession implements DrawingAiAssistant {
             this.partialXml = "";
             this.notice = "";
             this.validation = emptyValidationSnapshot();
+            const sourcePath = this.host.file?.path;
+            const revision = this.host.getRevision();
+            const page = this.host.getViewMetadata().currentPage;
             const xmlSnapshot = await this.host.exportXml();
             this.assertCurrent(active.generation);
+            if (revision !== this.host.getRevision() || sourcePath !== this.host.file?.path
+                || (page != null && page !== this.host.getViewMetadata().currentPage)) {
+                throw new Error("The drawing changed while preparing the request.");
+            }
             const id = createId();
             const parts: UIMessage["parts"] = [{
                 type: "text",
@@ -342,6 +356,11 @@ export class NextAiSession implements DrawingAiAssistant {
         let automaticRetries = 0;
         let continuations = 0;
         let visualImprovements = 0;
+        let turnPage: DiagramPageContext | undefined;
+        const initialRevision = this.host.getRevision();
+        const filePath = this.host.file?.path;
+        this.lastAppliedRevision = null;
+        this.cellStyles.clear();
         let toolRounds = 0;
         try {
             while (this.isCurrent(runGeneration)) {
@@ -352,6 +371,13 @@ export class NextAiSession implements DrawingAiAssistant {
                     currentXml,
                     this.host.getViewMetadata().currentPage
                 );
+                turnPage ??= pageContext;
+                if (!samePage(turnPage, pageContext) || this.host.file?.path !== filePath ||
+                    (this.lastAppliedRevision ?? initialRevision) !== requestRevision ||
+                    this.host.getRevision() !== requestRevision) {
+                    throw new Error("The diagram or active page changed. Submit a new request.");
+                }
+                const xml = activePageXml(currentXml, turnPage);
                 const credentials = await this.http.getCredentials();
                 this.assertCurrent(runGeneration);
                 const headers = this.buildHeaders(credentials);
@@ -362,9 +388,9 @@ export class NextAiSession implements DrawingAiAssistant {
                     prepareSendMessagesRequest: ({ messages }) => ({
                         headers,
                         body: {
-                            messages,
-                            xml: currentXml,
-                            previousXml: this.previousXml,
+                            messages: prepareCanvasMessages(messages, xml, pageContext.id),
+                            xml,
+                            previousXml: this.previousPage && samePage(this.previousPage, pageContext) ? this.previousXml : "",
                             sessionId: this.sessionId,
                             customSystemMessage: buildHostSystemMessage(
                                 this.plugin.settings.drawing.drawio.nextAi.customSystemMessage,
@@ -394,11 +420,13 @@ export class NextAiSession implements DrawingAiAssistant {
                     this.emit();
                 }
                 if (!assistant) throw new Error("Next AI returned an empty response.");
-                this.previousXml = currentXml;
+                if (this.host.file?.path !== filePath) throw new Error("The drawing was moved while waiting for Next AI.");
+                this.previousXml = xml;
+                this.previousPage = pageContext;
                 const result = await this.executePendingTools(
                     assistant,
                     requestRevision,
-                    pageContext.index,
+                    pageContext,
                     runGeneration
                 );
                 if (!this.isCurrent(runGeneration)) return;
@@ -462,7 +490,7 @@ export class NextAiSession implements DrawingAiAssistant {
     private async executePendingTools(
         assistant: UIMessage,
         requestRevision: number,
-        requestPage: number,
+        requestPage: DiagramPageContext,
         runGeneration: number
     ): Promise<PendingToolsResult> {
         const parts = assistant.parts.filter(part =>
@@ -483,13 +511,13 @@ export class NextAiSession implements DrawingAiAssistant {
                 const latestPage = getDiagramPageContext(
                     latestXml,
                     this.host.getViewMetadata().currentPage
-                ).index;
+                );
                 if (this.host.getRevision() !== expectedRevision) {
                     throw new Error(
                         "The canvas changed while Next AI was responding. Re-read the current XML and retry the requested change."
                     );
                 }
-                if (latestPage !== requestPage) {
+                if (!samePage(latestPage, requestPage)) {
                     throw new Error(
                         "The active Draw.io page changed while Next AI was responding. Re-read the current page and retry."
                     );
@@ -513,10 +541,11 @@ export class NextAiSession implements DrawingAiAssistant {
                     tool.input,
                     expectedRevision,
                     requestPage,
+                    latestXml,
                     runGeneration
                 );
                 this.assertCurrent(runGeneration);
-                expectedRevision = this.host.getRevision();
+                expectedRevision = this.lastAppliedRevision ?? expectedRevision;
                 continuation ||= outcome.continuation;
                 visualFailed ||= outcome.visualFailed;
                 if (outcome.visualFailed) {
@@ -557,62 +586,30 @@ export class NextAiSession implements DrawingAiAssistant {
         name: string,
         input: unknown,
         expectedRevision: number,
-        requestPage: number,
+        requestPage: DiagramPageContext,
+        current: string,
         runGeneration: number
     ): Promise<ToolExecutionOutcome> {
-        if (name === "display_diagram") {
-            const fragment = requireXmlInput(input, name);
+        if (name === "display_diagram" || name === "append_diagram") {
+            const append = name === "append_diagram";
+            if (append && !this.partialXml) throw new Error("There is no truncated diagram to continue.");
+            const fragment = (append ? this.partialXml : "") + requireXmlInput(input, name);
+            this.partialXml = "";
+            if (fragment.length > MAX_TOOL_XML_CHARS) throw new Error("Continued diagram XML is too large.");
             if (!isCompleteCellFragment(fragment)) {
                 this.partialXml = fragment;
-                throw new Error(
-                    "The display_diagram XML is incomplete. Call append_diagram with the exact continuation; do not repeat prior XML."
-                );
+                throw new Error("XML is truncated. Call append_diagram with only the exact continuation.");
             }
-            this.partialXml = "";
-            const visual = await this.commitXml(
-                createDiagramFromCells(fragment),
-                expectedRevision,
-                runGeneration,
-                null
-            );
+            const styles = new Map<string, string>();
+            const updated = redrawPage(current, requestPage, fragment, styles);
+            const visual = await this.commitXml(updated, expectedRevision, runGeneration, requestPage, current);
+            this.cellStyles.clear();
+            for (const [key, value] of styles) this.cellStyles.set(key, value);
             return toolOutcome("Diagram validated, displayed, and saved.", visual);
         }
-        if (name === "append_diagram") {
-            if (!this.partialXml) throw new Error("There is no truncated display_diagram output to continue.");
-            const combined = this.partialXml + requireXmlInput(input, name);
-            if (combined.length > MAX_TOOL_XML_CHARS) throw new Error("Continued diagram XML is too large.");
-            if (!isCompleteCellFragment(combined)) {
-                this.partialXml = combined;
-                throw new Error(
-                    "The combined XML is still incomplete. Call append_diagram again with only the next continuation."
-                );
-            }
-            this.partialXml = "";
-            const visual = await this.commitXml(
-                createDiagramFromCells(combined),
-                expectedRevision,
-                runGeneration,
-                null
-            );
-            return toolOutcome("Continued diagram validated, displayed, and saved.", visual);
-        }
         if (name === "edit_diagram") {
-            const operations = requireOperations(input);
-            const current = await this.host.exportXml();
-            this.assertCurrent(runGeneration);
-            const activePage = getDiagramPageContext(
-                current,
-                this.host.getViewMetadata().currentPage
-            ).index;
-            if (activePage !== requestPage) {
-                throw new Error("The active Draw.io page changed before edits could be applied.");
-            }
-            const visual = await this.commitXml(
-                applyDiagramOperations(current, operations, requestPage),
-                expectedRevision,
-                runGeneration,
-                requestPage
-            );
+            const updated = applyDiagramOperations(current, requireOperations(input), requestPage.index, this.cellStyles);
+            const visual = await this.commitXml(updated, expectedRevision, runGeneration, requestPage, current);
             return toolOutcome("Diagram edits were applied transactionally and saved.", visual);
         }
         throw new Error(`Unsupported Next AI tool: ${name}.`);
@@ -622,31 +619,42 @@ export class NextAiSession implements DrawingAiAssistant {
         xml: string,
         expectedRevision: number,
         runGeneration: number,
-        expectedPage: number | null
+        expectedPage: DiagramPageContext,
+        before: string
     ): Promise<{ failed: boolean; message: string }> {
         this.assertCurrent(runGeneration);
         if (this.host.getRevision() !== expectedRevision) {
             throw new Error("The canvas changed before the Next AI result could be committed.");
         }
+        const path = this.host.file?.path;
         await this.host.captureAiHistory(this.lastUserText);
         this.assertCurrent(runGeneration);
         if (this.host.getRevision() !== expectedRevision) {
             throw new Error("The canvas changed while Next AI was recording diagram history.");
         }
-        const appliedRevision = await this.host.applyDiagramXml(xml);
-        const verified = await this.host.exportXml();
-        validateDiagramStructure(verified);
-        // Once loaded into Draw.io, always finish the transactional Vault save even if Stop is pressed.
-        await this.host.ensureRevisionSaved(appliedRevision);
-        if (expectedPage !== null) {
-            const verifiedPage = getDiagramPageContext(
-                verified,
-                this.host.getViewMetadata().currentPage
-            ).index;
-            if (verifiedPage !== expectedPage) {
-                throw new Error("Draw.io did not preserve the active page while applying AI edits.");
-            }
+        const latest = await this.host.exportXml();
+        this.assertCurrent(runGeneration);
+        if (this.host.file?.path !== path || this.host.getRevision() !== expectedRevision ||
+            (before !== latest && areDrawioModelsEquivalent(before, latest) !== true) ||
+            !samePage(expectedPage, getDiagramPageContext(latest, this.host.getViewMetadata().currentPage))) {
+            throw new Error("The active page or revision changed before AI commit.");
         }
+        verifyPageEdit(before, xml, expectedPage, this.host.getViewMetadata().currentPage);
+        const verify = (value: string) => {
+            this.assertCurrent(runGeneration);
+            if (this.host.file?.path !== path || this.host.getRevision() !== expectedRevision
+                || !samePage(expectedPage, getDiagramPageContext(value, this.host.getViewMetadata().currentPage))
+                || (xml !== value && areDrawioModelsEquivalent(xml, value) !== true)) {
+                throw new Error("Draw.io did not confirm the expected page and content.");
+            }
+        };
+        const appliedRevision = await this.host.applyDiagramXml(xml, { before, verify });
+        this.assertCurrent(runGeneration);
+        if (this.host.getRevision() !== appliedRevision || this.host.file?.path !== path) {
+            throw new Error("The drawing changed before saving.");
+        }
+        this.lastAppliedRevision = appliedRevision;
+        await this.host.ensureRevisionSaved(appliedRevision);
 
         if (this.plugin.settings.drawing.drawio.nextAi.visualValidationMode !== "disabled") {
             try {
@@ -837,6 +845,7 @@ export class NextAiSession implements DrawingAiAssistant {
         }
         this.host.replaceAiHistory(mergedHistory.slice(-20));
         this.previousXml = stored.previousXml;
+        this.previousPage = undefined;
         this.lastUserText = stored.lastUserText;
         this.partialXml = "";
     }
@@ -891,6 +900,22 @@ function replaceToolPart(message: UIMessage, toolCallId: string, replacement: To
     if (index >= 0) message.parts[index] = replacement as UIMessage["parts"][number];
 }
 
+/** The server uses the newest user turn's images. Keep previous turns intact for local replay. */
+export function prepareCanvasMessages(messages: readonly UIMessage[], xml: string, pageId: string): UIMessage[] {
+    const latest = findLastUserMessage(messages);
+    return messages.map(message => {
+        if (message.role !== "user") return message;
+        if (message === latest) return {
+            ...message,
+            metadata: { ...(isRecord(message.metadata) ? message.metadata : {}), diagram: { xml, pageId } }
+        };
+        return {
+            ...message,
+            parts: message.parts.filter(part => part.type !== "file" || !part.mediaType.startsWith("image/"))
+        };
+    });
+}
+
 export function buildHostSystemMessage(
     customSystemMessage: string,
     page: DiagramPageContext,
@@ -898,7 +923,7 @@ export function buildHostSystemMessage(
 ): string {
     const hostContext = [
         "Image Assistant host context:",
-        "- The xml field contains the complete latest Draw.io document, including all pages.",
+        "- The xml field contains the current page only. Redraw and continuation must modify only the active page.",
         `- The active page is zero-based index ${page.index} (${page.index + 1} of ${page.pageCount}).`,
         `- Active page ID: ${JSON.stringify(page.id)}.`,
         `- Active page name: ${JSON.stringify(page.name)}.`,

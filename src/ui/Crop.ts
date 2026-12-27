@@ -1,3 +1,7 @@
+import { PerspectiveEditor } from "./PerspectiveEditor";
+import { cropPixels, rotatedSize } from "./PerspectiveGeometry";
+import { ImageEditSave } from "./ImageEditSave";
+import type { ImageViewContext } from "./contextMenu/utils/ImageViewContextResolver";
 import { SliderComponent, TextComponent, ButtonComponent, App, Component, Modal, Notice, TFile } from 'obsidian';
 import { t } from '../lang/helpers';
 import {
@@ -26,6 +30,7 @@ export class Crop extends Modal {
 	private componentContainer = new Component();
 	private openVersion = 0;
 	private readonly commitGuard = new ModalCommitGuard();
+	private readonly editSave?: ImageEditSave;
 	private readonly commitService: ImageEditCommitService;
 
 	private readonly MODAL_PADDING = 16;
@@ -60,6 +65,10 @@ export class Crop extends Modal {
 	private currentPanX = 0;
 	private currentPanY = 0;
 	private originalImage: HTMLImageElement;
+	private corrected?: HTMLCanvasElement;
+	private perspective?: PerspectiveEditor;
+	private syncZoom?: () => void;
+	private get photo() { return this.corrected ?? this.originalImage; }
 	private originalImageUrl: string | null = null;
 	private abortImageLoad: (() => void) | null = null;
 	private wasClosed = false;
@@ -82,10 +91,12 @@ export class Crop extends Modal {
 		app: App,
 		imageFile: TFile,
 		private readonly plugin?: ImageConverterPlugin,
-		private readonly suppliedEditCapability?: CanvasEditCapability
+		private readonly suppliedEditCapability?: CanvasEditCapability,
+		context?: ImageViewContext | null
 	) {
 		super(app);
 		this.imageFile = imageFile;
+		if (plugin && context !== undefined) this.editSave = new ImageEditSave(plugin, context, imageFile);
 		this.commitService = new ImageEditCommitService(
 			app,
 			file => plugin ? isProtectedDrawingFile(plugin, file) : false
@@ -113,7 +124,7 @@ export class Crop extends Modal {
 	private setupEventListeners() {
 		// Mouse down - start drawing selection
 		this.componentContainer.registerDomEvent(this.cropContainer, 'mousedown', (e: MouseEvent) => {
-			if (e.target !== this.originalImage) return;
+			if (e.target !== this.photo) return;
 
 			if (e.button === 1) {
 				e.preventDefault();
@@ -215,6 +226,9 @@ export class Crop extends Modal {
 		// Create buttons - Move this inside modalWrapper
 		const buttonContainer = modalWrapper.createDiv('crop-modal-buttons');
 		const saveButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_SAVE"));
+		if (this.editSave?.canCopy) {
+			new ButtonComponent(buttonContainer).setButtonText(t("EDIT_COPY")).onClick(() => this.saveImage(true));
+		}
 		this.saveButton = saveButton;
 		const cancelButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CANCEL")).buttonEl;
 		const resetButton = new ButtonComponent(buttonContainer).setButtonText(t("BUTTON_CROP_RESET")).buttonEl;
@@ -307,7 +321,7 @@ export class Crop extends Modal {
 
 		// Early Escape key handler so reset works even before image load completes
 		this.componentContainer.registerDomEvent(this.ownerDocument, 'keydown', (e: KeyboardEvent) => {
-			if (e.key === 'Escape') {
+			if (e.key === 'Escape' && !this.perspective && !this.saving) {
 				this.resetSelection();
 				// keep modal open; prevent default close behavior
 				e.stopPropagation();
@@ -318,6 +332,8 @@ export class Crop extends Modal {
 			await this.loadImage(openVersion);
 			if (this.wasClosed || openVersion !== this.openVersion) return;
 
+			new ButtonComponent(buttonContainer).setButtonText(t("PERSPECTIVE_TITLE"))
+				.onClick(() => this.openPerspective());
 			// Add button listeners
 			this.componentContainer.registerDomEvent(saveButton.buttonEl, 'click', () => this.saveImage());
 			this.componentContainer.registerDomEvent(cancelButton, 'click', () => this.close());
@@ -412,8 +428,8 @@ export class Crop extends Modal {
 		const isMobile = this.ownerWindow.innerWidth <= 768;
 
 		// Get image dimensions
-		const imgWidth = this.originalImage.naturalWidth;
-		const imgHeight = this.originalImage.naturalHeight;
+		const imgWidth = this.corrected?.width ?? this.originalImage.naturalWidth;
+		const imgHeight = this.corrected?.height ?? this.originalImage.naturalHeight;
 		const imgAspectRatio = imgWidth / imgHeight;
 
 		let modalWidth, modalHeight;
@@ -538,6 +554,10 @@ export class Crop extends Modal {
 		zoomSlider.sliderEl.addClass("zoom-slider");
 		zoomSlider.sliderEl.setAttribute("aria-label", t("LABEL_CROP_ZOOM"));
 
+		this.syncZoom = () => {
+			zoomSlider.setValue(this.zoom*100);
+			zoomValue.textContent = Math.round(this.zoom*100) + "%";
+		};
 		rotationSlider.onChange(value => {
 			this.currentRotation = value;
 			rotationValue.textContent = `${value}°`;
@@ -594,7 +614,7 @@ export class Crop extends Modal {
 			transforms.push('scaleY(-1)');
 		}
 
-		this.originalImage.style.transform = transforms.join(' ');
+		this.photo.style.transform = transforms.join(' ');
 
 		// Adjust container size if needed
 		if (Math.abs(this.currentRotation) === 90 ||
@@ -605,6 +625,7 @@ export class Crop extends Modal {
 	}
 
 	private makeSelectionMovable() {
+		if (this.selectionArea.querySelector(".resize-handle")) return;
 		this.addResizeHandles();
 		this.setupResizeHandlers();
 
@@ -852,17 +873,84 @@ export class Crop extends Modal {
 	}
 
 
+	private transformedCanvas() {
+		const width = this.corrected?.width ?? this.originalImage.naturalWidth;
+		const height = this.corrected?.height ?? this.originalImage.naturalHeight;
+		const size = rotatedSize(width, height, this.currentRotation);
+		const canvas = this.ownerDocument.createElement("canvas");
+		canvas.width = size.width;
+		canvas.height = size.height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error(t("MSG_CROP_LOAD_FAIL"));
+		ctx.translate(canvas.width / 2, canvas.height / 2);
+		ctx.rotate(this.currentRotation * Math.PI / 180);
+		ctx.scale(this.isFlippedX ? -1 : 1, this.isFlippedY ? -1 : 1);
+		ctx.drawImage(this.photo, -width / 2, -height / 2);
+		return canvas;
+	}
+
+	private openPerspective() {
+		if (this.saving || this.perspective || !this.sourceRevision) return;
+		try {
+			const size = rotatedSize(this.corrected?.width ?? this.originalImage.naturalWidth,
+				this.corrected?.height ?? this.originalImage.naturalHeight, this.currentRotation);
+			if (size.width * size.height > 32_000_000 || Math.max(size.width, size.height) > 16384) {
+				throw new Error(t("PERSPECTIVE_INVALID"));
+			}
+			const modal = new PerspectiveEditor(this.app, this.transformedCanvas(), this.currentAspectRatio,
+				(canvas, rect) => {
+					if (this.wasClosed || this.saving) return;
+					canvas.className = "crop-original-image";
+					this.photo.replaceWith(canvas);
+					this.corrected = canvas;
+					this.resetTransforms();
+					const img = canvas.getBoundingClientRect();
+					const parent = this.cropContainer.getBoundingClientRect();
+					const style = this.selectionArea.style;
+					style.left = img.left - parent.left + rect.left*img.width/canvas.width + "px";
+					style.top = img.top - parent.top + rect.top*img.height/canvas.height + "px";
+					style.width = rect.width*img.width/canvas.width + "px";
+					style.height = rect.height*img.height/canvas.height + "px";
+					style.display = "block";
+					this.makeSelectionMovable();
+				}, () => { this.perspective = undefined; });
+			this.perspective = modal;
+			modal.open();
+		} catch {
+			this.perspective?.close();
+			new Notice(t("PERSPECTIVE_INVALID"));
+		}
+	}
+
+	private resetTransforms() {
+		this.currentPanX = this.currentPanY = this.currentRotation = 0;
+		this.isFlippedX = this.isFlippedY = false;
+		this.zoom = 1;
+		this.syncRotation?.();
+		this.syncZoom?.();
+		this.applyTransforms();
+		this.adjustModalSize();
+	}
+
 	private resetSelection() {
+		if (this.corrected) {
+			this.corrected.replaceWith(this.originalImage);
+			this.corrected = undefined;
+		}
+		if (this.originalImage) this.resetTransforms();
 		this.selectionArea.style.display = 'none';
 		this.selectionArea.style.width = '0';
 		this.selectionArea.style.height = '0';
-		this.currentPanX = 0;
-		this.currentPanY = 0;
-		this.applyTransforms();
 	}
 
-	async saveImage() {
-		if (this.saving) return;
+	async saveImage(forceCopy = false) {
+		if (this.saving || this.perspective) return;
+		const selected = this.selectionArea.style.display !== "none"
+			&& parseFloat(this.selectionArea.style.width) > 0 && parseFloat(this.selectionArea.style.height) > 0;
+		if (!selected && !this.corrected && !this.isFlippedX && !this.isFlippedY && this.currentRotation % 360 === 0) {
+			new Notice(t("EDIT_NO_CHANGE"));
+			return;
+		}
 		const commitToken = this.commitGuard.beginPreparing();
 		if (!commitToken) return;
 		this.saving = true;
@@ -879,103 +967,20 @@ export class Crop extends Modal {
 					this.imageFile.extension
 				]));
 			}
-			const originalCanvas = this.ownerDocument.createElement('canvas');
-			const originalCtx = originalCanvas.getContext('2d');
-			if (!originalCtx) {
-				throw new Error('Could not get canvas context');
-			}
-			originalCanvas.width = this.originalImage.naturalWidth;
-			originalCanvas.height = this.originalImage.naturalHeight;
-			originalCtx.drawImage(this.originalImage, 0, 0);
-
-			// Step 1: Apply Rotation and Flipping to the ENTIRE image
-			const rotatedCanvas = this.ownerDocument.createElement('canvas');
-			const rotatedCtx = rotatedCanvas.getContext('2d');
-			if (!rotatedCtx) {
-				throw new Error('Could not get canvas context for rotation');
+			const rotated = this.transformedCanvas();
+			let finalCanvas = rotated;
+			if (selected) {
+				const crop = cropPixels(this.photo.getBoundingClientRect(), this.selectionArea.getBoundingClientRect(),
+					rotated.width, rotated.height);
+				if (!crop) throw new Error(t("CROP_OUTSIDE"));
+				finalCanvas = this.ownerDocument.createElement("canvas");
+				finalCanvas.width = crop.width;
+				finalCanvas.height = crop.height;
+				const ctx = finalCanvas.getContext("2d");
+				if (!ctx) throw new Error(t("MSG_CROP_LOAD_FAIL"));
+				ctx.drawImage(rotated, crop.left, crop.top, crop.width, crop.height, 0, 0, crop.width, crop.height);
 			}
 
-			// Calculate dimensions after rotation
-			rotatedCanvas.width = Math.abs(this.currentRotation) === 90 || Math.abs(this.currentRotation) === 270
-				? originalCanvas.height
-				: originalCanvas.width;
-			rotatedCanvas.height = Math.abs(this.currentRotation) === 90 || Math.abs(this.currentRotation) === 270
-				? originalCanvas.width
-				: originalCanvas.height;
-
-			rotatedCtx.translate(rotatedCanvas.width / 2, rotatedCanvas.height / 2);
-			rotatedCtx.rotate((this.currentRotation * Math.PI) / 180);
-			rotatedCtx.scale(this.isFlippedX ? -1 : 1, this.isFlippedY ? -1 : 1);
-			rotatedCtx.drawImage(originalCanvas, -originalCanvas.width / 2, -originalCanvas.height / 2);
-
-			// Step 2: Apply Cropping to the Rotated Image
-			const finalCanvas = this.ownerDocument.createElement('canvas');
-			const finalCtx = finalCanvas.getContext('2d');
-			if (!finalCtx) {
-				throw new Error('Could not get canvas context for cropping');
-			}
-
-			if (this.selectionArea.style.display !== 'none' && this.selectionArea.offsetWidth) {
-				const selectionRect = this.selectionArea.getBoundingClientRect();
-				const imageRect = this.originalImage.getBoundingClientRect();
-
-				// Calculate the crop region on the *original* image
-				const cropLeftOriginal = (selectionRect.left - imageRect.left) * (this.originalImage.naturalWidth / imageRect.width);
-				const cropTopOriginal = (selectionRect.top - imageRect.top) * (this.originalImage.naturalHeight / imageRect.height);
-				const cropWidthOriginal = selectionRect.width * (this.originalImage.naturalWidth / imageRect.width);
-				const cropHeightOriginal = selectionRect.height * (this.originalImage.naturalHeight / imageRect.height);
-
-				// Calculate the bounding box of the rotated *crop selection*
-				const angleRad = this.currentRotation * Math.PI / 180;
-				const corners = [
-					{ x: cropLeftOriginal, y: cropTopOriginal },
-					{ x: cropLeftOriginal + cropWidthOriginal, y: cropTopOriginal },
-					{ x: cropLeftOriginal, y: cropTopOriginal + cropHeightOriginal },
-					{ x: cropLeftOriginal + cropWidthOriginal, y: cropTopOriginal + cropHeightOriginal },
-				];
-
-				const rotatedCorners = corners.map(corner => {
-					const relativeX = corner.x - originalCanvas.width / 2;
-					const relativeY = corner.y - originalCanvas.height / 2;
-					const rotatedX = relativeX * Math.cos(angleRad) - relativeY * Math.sin(angleRad);
-					const rotatedY = relativeX * Math.sin(angleRad) + relativeY * Math.cos(angleRad);
-					return { x: rotatedX + rotatedCanvas.width / 2, y: rotatedY + rotatedCanvas.height / 2 };
-				});
-
-				const minX = Math.min(...rotatedCorners.map(corner => corner.x));
-				const maxX = Math.max(...rotatedCorners.map(corner => corner.x));
-				const minY = Math.min(...rotatedCorners.map(corner => corner.y));
-				const maxY = Math.max(...rotatedCorners.map(corner => corner.y));
-
-				const cropXRotated = minX;
-				const cropYRotated = minY;
-				const cropWidthRotated = maxX - minX;
-				const cropHeightRotated = maxY - minY;
-
-				finalCanvas.width = Math.round(cropWidthRotated);
-				finalCanvas.height = Math.round(cropHeightRotated);
-
-				// Draw the cropped portion from the rotated canvas
-				finalCtx.drawImage(
-					rotatedCanvas,
-					Math.round(cropXRotated),
-					Math.round(cropYRotated),
-					Math.round(cropWidthRotated),
-					Math.round(cropHeightRotated),
-					0,
-					0,
-					Math.round(cropWidthRotated),
-					Math.round(cropHeightRotated)
-				);
-
-			} else {
-				// No cropping, just use the rotated image
-				finalCanvas.width = rotatedCanvas.width;
-				finalCanvas.height = rotatedCanvas.height;
-				finalCtx.drawImage(rotatedCanvas, 0, 0);
-			}
-
-			// --- Rest of the saveImage function (determining format and saving) ---
 			let outputFormat = (outputMime === 'image/jpeg' ? 'jpeg' : outputMime.replace('image/', '')) as SupportedImageFormat;
 			let quality = 1.0;
 
@@ -1032,9 +1037,15 @@ export class Crop extends Modal {
 			if (!this.sourceRevision) {
 				throw new Error(t("MSG_IMAGE_SOURCE_REVISION_MISSING"));
 			}
+			const options = await this.editSave?.prepare(forceCopy, arrayBuffer, () => this.commitGuard.isCurrent(commitToken));
+			if (options === null) {
+				this.commitGuard.fail(commitToken);
+				return;
+			}
 			if (!this.commitGuard.beginCommitting(commitToken)) return;
 
 			const commitResult = await this.commitService.commit({
+				...options,
 				file: this.imageFile,
 				expectedRevision: this.sourceRevision,
 				data: arrayBuffer
@@ -1048,15 +1059,13 @@ export class Crop extends Modal {
 				return;
 			}
 			if (commitResult.revision) this.sourceRevision = commitResult.revision;
-
-			const refreshed = await this.refreshActiveView();
+			const refreshed = !!options?.writeCopy || await this.refreshActiveView();
 			new Notice(refreshed
 				? t("MSG_IMAGE_SAVE_SUCCESS")
 				: t("MSG_IMAGE_SAVED_REFRESH_FAILED"));
 
 			this.commitGuard.finish(commitToken);
 			this.close();
-
 		} catch (error) {
 			if (!this.commitGuard.isCurrent(commitToken)) return;
 			this.commitGuard.fail(commitToken);
@@ -1102,6 +1111,8 @@ export class Crop extends Modal {
 		this.commitGuard.cancel();
 		this.wasClosed = true;
 		this.openVersion++;
+		this.perspective?.close();
+		this.corrected = undefined;
 		this.abortImageLoad?.();
 		this.releaseOriginalImageUrl();
 

@@ -5,7 +5,7 @@ import { ImageAlignment } from './ImageAlignment';
 import { ImageCaption } from './ImageCaption';
 import { pipeSyntaxParser, AlignType, PipeSyntaxData } from '../utils/PipeSyntaxParser';
 import type { ReadingImageContext } from './caption/types';
-import { isElementNode, isHtmlImageElement } from './caption/CaptionDomUtils';
+import { isDecorativeMedia, isElementNode, isHtmlImageElement } from './caption/CaptionDomUtils';
 import { ImageViewContextResolver } from './contextMenu/utils/ImageViewContextResolver';
 import {
     resolveImageLayout,
@@ -453,7 +453,7 @@ export class ImageStateManager {
             this.pendingImages.set(view, images);
         }
         for (const image of candidates) {
-            const connected = view.contentEl.contains(image)
+            const connected = !isDecorativeMedia(image) && view.contentEl.contains(image)
                 && !image.closest('.markdown-reading-view, .cm-image-reveal-tooltip, .popover, .hover-popover')
                 && !isCodeMirrorWidgetBuffer(image)
                 && !findExcalidrawRenderedEmbed(image);
@@ -602,7 +602,7 @@ export class ImageStateManager {
         context: ReadingImageContext = {}
     ) {
         // The editor can remain mounted underneath a cached Reading view.
-        if (!this.initialized || img.closest('.markdown-source-view')) return;
+        if (!this.initialized || isDecorativeMedia(img) || img.closest('.markdown-source-view')) return;
         if (findExcalidrawRenderedEmbed(img)) {
             this.processExcalidrawEmbeds(img);
             this.caption.renderImage(img, {

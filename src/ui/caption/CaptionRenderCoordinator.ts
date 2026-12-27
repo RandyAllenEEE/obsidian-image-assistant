@@ -11,7 +11,7 @@ import {
 } from '../ImageSourceBindingRegistry';
 import { CaptionSourceScanner } from './CaptionSourceScanner';
 import { resolveRenderedMediaLayoutTarget } from '../RenderedMediaLayoutTarget';
-import { isHtmlImageElement } from './CaptionDomUtils';
+import { isDecorativeMedia, isHtmlImageElement } from './CaptionDomUtils';
 
 export interface CaptionSectionBinding {
     sourcePath: string;
@@ -53,8 +53,10 @@ export class CaptionRenderCoordinator {
         const resolveMedia = (
             media: readonly Element[]
         ): ReadonlyMap<Element, ImageSourceDescriptor> => {
+            media = media.filter(element => !isDecorativeMedia(element));
+            const current = new Set(media);
             for (const oldMedia of trackedMedia) {
-                if (!media.includes(oldMedia)) this.releaseMediaBinding(oldMedia);
+                if (!current.has(oldMedia)) this.releaseMediaBinding(oldMedia);
             }
             trackedMedia = [...media];
             return this.resolveSectionMedia(

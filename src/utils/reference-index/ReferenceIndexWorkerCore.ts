@@ -1,6 +1,6 @@
 import {
     getReferenceLocalBasename,
-    parsePersistedReferenceIndexV3,
+    parsePersistedReferenceIndex,
     parseReferenceIndexDocument,
     REFERENCE_INDEX_VERSION,
     type ReferenceIndexDocumentDTO,
@@ -60,7 +60,7 @@ export class ReferenceIndexWorkerCore {
         } catch {
             return { accepted: false, generation: this.generation, headers: [] };
         }
-        const persisted = parsePersistedReferenceIndexV3(parsed);
+        const persisted = parsePersistedReferenceIndex(parsed);
         if (!persisted) {
             return { accepted: false, generation: this.generation, headers: [] };
         }
