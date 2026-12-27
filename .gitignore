@@ -33,3 +33,6 @@ coverage/
 build-errors.txt
 build_errors*.txt
 tsc-errors.txt
+
+# Vitest CI report
+/test-results.json
